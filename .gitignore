@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv*/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Saídas geradas ao rodar entregas e avaliações
+resultados/
+relatorio_entregas/
+*.executado.ipynb
+exemplos/**/*.zip
+
+# Coordenação interna dos agentes (detalhes desta máquina; não publicar)
+CONSOLIDADO.md
+notas/

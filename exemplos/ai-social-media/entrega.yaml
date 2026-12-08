@@ -1,0 +1,20 @@
+aluno:
+  nome: "Maria Clara Silva"
+  matricula: "20260142"
+atividade: "Impacto do uso de IA e redes sociais no sono, saúde mental e notas"
+python: "3.11"
+entrada: analise.py              # também funciona com analise.ipynb
+dependencias: requirements.txt
+dados:
+  - nome: estudantes
+    fontes:                      # tentadas em ordem até uma funcionar
+      - kaggle: debayank2024/ai-and-social-media-impact-student-health-and-grades
+      # Espelho da amostra estratificada no próprio repositório (base original CC0: Public Domain):
+      - url: https://raw.githubusercontent.com/LuKeTempestt/entrega-facil/main/exemplos/ai-social-media/dados/amostra_estudantes.csv
+      - caminho: dados/amostra_estudantes.csv
+    arquivo: "*.csv"
+    # Para validar a integridade da base completa do Kaggle (15.000 linhas), troque null por:
+    # 0ccd61fbe8259c367ddbf4851f781f0fb5b6badfdb73ac7b5690eebd8da0b39b
+    sha256: null
+saidas:
+  - resultados/

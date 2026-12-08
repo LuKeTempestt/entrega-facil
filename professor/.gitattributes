@@ -1,0 +1,3 @@
+# Fim de linha certo em qualquer sistema: .cmd no Windows (CRLF), .sh no Linux/macOS (LF).
+*.cmd text eol=crlf
+*.sh text eol=lf

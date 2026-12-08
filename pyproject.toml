@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "entrega"
+version = "0.1.0"
+description = "Prepara, executa e avalia entregas acadêmicas com dependências e dados declarados."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+  "gdown>=6.5,<7",
+  "httpx2[http2,brotli,zstd]",
+  "ipykernel",
+  "kagglehub>=1,<2",
+  "jupyter-client",
+  "nbclient",
+  "nbformat",
+  "openpyxl",
+  "pandas>=2.2",
+  "pyarrow",
+  "pydantic>=2",
+  "pyyaml",
+  "requests",
+  "typer",
+]
+
+[project.urls]
+Homepage = "https://github.com/LuKeTempestt/entrega-facil"
+Repository = "https://github.com/LuKeTempestt/entrega-facil"
+Issues = "https://github.com/LuKeTempestt/entrega-facil/issues"
+
+[project.scripts]
+entrega = "entrega.cli:main"
+
+[tool.hatch.build.targets.wheel]
+# Inclui os recursos de execução dentro do pacote, como o Dockerfile e os ganchos.
+packages = ["entrega"]
+exclude = ["**/__pycache__/**", "**/*.pyc", "**/sistema.crt"]
+
+[dependency-groups]
+dev = ["pytest", "ruff"]

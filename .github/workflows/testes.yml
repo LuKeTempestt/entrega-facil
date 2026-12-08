@@ -1,0 +1,41 @@
+# CI público: pytest em Windows e Ubuntu, Python 3.11 e 3.13.
+# Exclui as marcas `rede` (e2e com internet de verdade) e `docker` (exige daemon Docker).
+# Rodar o mesmo localmente:
+#   uv run --with pytest --with pytest-httpserver python -m pytest tests/ -q -m "not rede and not docker"
+name: testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pytest:
+    name: pytest (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python: ["3.11", "3.13"]
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v4
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Instalar Python ${{ matrix.python }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Rodar testes (sem rede/docker)
+        # uv run cria o ambiente do projeto (entrega + deps do pyproject) e baixa
+        # pytest/pytest-httpserver; o binário uv do setup-uv fica no PATH para os
+        # testes do avaliador, que criam uma venv por entrega falsa.
+        run: uv run --with pytest --with pytest-httpserver python -m pytest tests/ -q -m "not rede and not docker"

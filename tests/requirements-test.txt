@@ -1,0 +1,13 @@
+# Dependências dos testes de QA (pasta tests/).
+# O pacote entrega/ tem as próprias deps (pyproject.toml: gdown, httpx2, kagglehub,
+# pandas, pyarrow, pydantic, ...). Rodar com venv efêmero sem tocar no projeto:
+#   python -m uv run --no-project --with-editable . --with pytest --with pytest-httpserver \
+#       python -m pytest tests/ -q
+# ou instalar direto: python -m pip install -r tests/requirements-test.txt
+#
+# Medidas em 2026-12-08 no PC (Python 3.14.7): pytest 9.2.0 já estava;
+# instalei pytest-httpserver 1.2.1 + Werkzeug 3.1.9 e pyarrow 26.0.1 (5,7s no total).
+pytest>=8
+pytest-httpserver>=1.2   # HTTP real local em 127.0.0.1 (o núcleo usa httpx2, não requests)
+# `responses` NÃO é usado: não intercepta httpx2. Normalização de links é testada
+# com monkeypatch em entrega.remotas.baixar_http/gdown.download.

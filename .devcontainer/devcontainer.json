@@ -1,0 +1,27 @@
+{
+  // Ambiente pronto para professor e aluno: VS Code ("Reabrir no contêiner") ou GitHub Codespaces.
+  // Depois de abrir: `entrega avaliar lista.txt` (ou `python -m entrega.avaliador lista.txt`).
+  "name": "Entrega Fácil",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.11-bookworm",
+  "features": {
+    // Permite `entrega avaliar --docker` dentro do contêiner/Codespace.
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "postCreateCommand": "bash .devcontainer/pos-criacao.sh",
+  "containerEnv": {
+    "PYTHONUTF8": "1",
+    "MPLBACKEND": "Agg",
+    "UV_LINK_MODE": "copy"
+  },
+  "hostRequirements": { "cpus": 2, "memory": "4gb" },
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python", "ms-toolsai.jupyter", "redhat.vscode-yaml"],
+      "settings": {
+        "python.defaultInterpreterPath": "/usr/local/bin/python",
+        "files.encoding": "utf8"
+      }
+    },
+    "codespaces": { "openFiles": ["README.md"] }
+  }
+}
