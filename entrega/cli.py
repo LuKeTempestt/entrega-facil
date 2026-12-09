@@ -263,5 +263,8 @@ def _saida_utf8() -> None:
 
 
 def main() -> None:
+    from entrega.remotas import configurar_tls
+
+    configurar_tls()
     _saida_utf8()
     app()

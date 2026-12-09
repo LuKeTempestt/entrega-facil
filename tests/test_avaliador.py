@@ -306,6 +306,105 @@ def test_relatorio_html_nao_vaza_variaveis_de_ambiente(tmp_path, monkeypatch):
     assert "senha-12345" not in html.read_text(encoding="utf-8"), "env do professor vazou no HTML"
 
 
+# ------------------------------------------------- 5) 0.1.2: falha na coleta não derruba o lote
+def test_coleta_com_erro_generico_vira_status_e_lote_continua(tmp_path, monkeypatch):
+    import ssl
+
+    from entrega.avaliador import avaliar
+
+    original = avaliar.obter
+    chamadas = []
+
+    def obter_falho(item, destino):
+        chamadas.append(item.ident)
+        if item.ident == "Bruno":
+            # SSLError genérico (ex.: gdown com pasta privada do Drive) não é EntregaInacessivel
+            raise ssl.SSLError("certificate verify failed: pasta privada do Drive")
+        return original(item, destino)
+
+    monkeypatch.setattr(avaliar, "obter", obter_falho)
+    lista = tmp_path / "lista.txt"
+    lista.write_text(
+        "".join(f"{n}; {tmp_path / ('nao-existe-' + n)}\n" for n in ("Ana", "Bruno", "Carla")),
+        encoding="utf-8",
+    )
+    regs = avaliar.avaliar_lista(
+        lista, avaliar.Config(saida=tmp_path / "saida"), progresso=lambda *a: None
+    )
+    assert chamadas == ["Ana", "Bruno", "Carla"], "o lote parou depois da falha genérica"
+    assert [r.status for r in regs] == ["entrega_inacessivel"] * 3
+    bruno = regs[1]
+    assert "SSLError" in bruno.mensagem, bruno.mensagem
+    assert "certificado" in bruno.mensagem, "mensagem deveria orientar falha de certificado"
+    assert "Traceback" in bruno.stderr
+
+
+# ------------------------------------------------- 6) 0.1.2: teto no download da coleta
+class _RespostaFalsa:
+    headers: dict = {"Content-Length": str(3 * 1024**3)}
+
+    def read(self, n):
+        return b""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+def test_baixar_recusa_tamanho_anunciado(tmp_path, monkeypatch):
+    from entrega.avaliador import coleta
+
+    monkeypatch.setattr(coleta.urllib.request, "urlopen", lambda *a, **k: _RespostaFalsa())
+    with pytest.raises(coleta.EntregaInacessivel, match="anunciados"):
+        coleta._baixar("http://127.0.0.1/x.bin", tmp_path / "a.bin")
+    assert not (tmp_path / "a.bin").exists(), "arquivo parcial deveria ser removido"
+
+
+def test_baixar_recusa_enviado_acima_do_teto_e_remove_parcial(tmp_path, httpserver, monkeypatch):
+    from entrega.avaliador import coleta
+
+    monkeypatch.setattr(coleta, "LIMITE_DOWNLOAD_BYTES", 1024)
+    httpserver.expect_request("/x.bin").respond_with_data(b"x" * 5000)
+    with pytest.raises(coleta.EntregaInacessivel, match="2 GiB"):
+        coleta._baixar(httpserver.url_for("/x.bin"), tmp_path / "parcial.bin")
+    assert not (tmp_path / "parcial.bin").exists(), "arquivo parcial deveria ser removido"
+
+
+def test_baixar_prazo_total(tmp_path, httpserver, monkeypatch):
+    from entrega.avaliador import coleta
+
+    monkeypatch.setattr(coleta, "PRAZO_DOWNLOAD_S", 0)
+    httpserver.expect_request("/lento.bin").respond_with_data(b"x" * 5000)
+    with pytest.raises(coleta.EntregaInacessivel, match="prazo total"):
+        coleta._baixar(httpserver.url_for("/lento.bin"), tmp_path / "lento.bin")
+    assert not (tmp_path / "lento.bin").exists()
+
+
+def test_baixar_inatividade(tmp_path, monkeypatch):
+    from entrega.avaliador import coleta
+
+    class _Parada(_RespostaFalsa):
+        headers: dict = {}
+
+        def read(self, n):
+            raise TimeoutError("timed out")
+
+    monkeypatch.setattr(coleta.urllib.request, "urlopen", lambda *a, **k: _Parada())
+    with pytest.raises(coleta.EntregaInacessivel, match="sem receber dados"):
+        coleta._baixar("http://127.0.0.1/parado.bin", tmp_path / "parado.bin")
+    assert not (tmp_path / "parado.bin").exists()
+
+
+def test_baixar_ok_pequeno(tmp_path, httpserver):
+    from entrega.avaliador import coleta
+
+    httpserver.expect_request("/ok.bin").respond_with_data(b"conteudo")
+    arq = coleta._baixar(httpserver.url_for("/ok.bin"), tmp_path / "ok.bin")
+    assert arq.read_bytes() == b"conteudo"
+
+
 # ------------------------------------------------- 4) Docker (só com -m docker)
 @pytest.mark.docker
 def test_avaliar_modo_docker_isolado(tmp_path, host_pronto):

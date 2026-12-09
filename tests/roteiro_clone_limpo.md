@@ -1,7 +1,7 @@
 # Roteiro de clone limpo — publicação (QA)
 
 **Quando rodar:** só depois que o Maestro avisar que o push foi feito em
-<https://github.com/LuKeTempestt/entrega-facil> **e que a tag `v0.1.1` existe**
+<https://github.com/LuKeTempestt/entrega-facil> **e que a tag `v0.1.2` existe**
 (a origem padrão dos lançadores `professor/avaliar.*` é o zip dessa tag).
 Não rodar antes: o repositório público ainda não existe (verificado em 2026-12-08).
 
@@ -18,7 +18,7 @@ instalam pelo instalador oficial — comportamento esperado, anotar quando ocorr
 Origem oficial (mesma de `professor/avaliar.cmd:13` e `professor/avaliar.sh:14`):
 
 ```text
-https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip
+https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip
 ```
 
 ---
@@ -35,13 +35,13 @@ Remove-Item -Recurse -Force $pasta -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path $pasta | Out-Null
 Set-Location $pasta
 $env:UV_SYSTEM_CERTS = "1"
-uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega --version
+uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega --version
 ```
 
-Esperado: `entrega 0.1.1`. Conferir também a ajuda:
+Esperado: `entrega 0.1.2`. Conferir também a ajuda:
 
 ```powershell
-uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega --help
+uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega --help
 ```
 
 Esperado: subcomandos `init`, `check`, `run`, `empacotar`, `avaliar`.
@@ -49,11 +49,11 @@ Esperado: subcomandos `init`, `check`, `run`, `empacotar`, `avaliar`.
 ### 2. Baixar o repositório pela mesma tag (sem git) e rodar o exemplo
 
 ```powershell
-Invoke-WebRequest https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip -OutFile repo.zip
+Invoke-WebRequest https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip -OutFile repo.zip
 Expand-Archive repo.zip -DestinationPath repo
-Set-Location "$pasta/repo/entrega-facil-0.1.1"
-uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega check exemplos/ai-social-media
-uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega run exemplos/ai-social-media --timeout 300
+Set-Location "$pasta/repo/entrega-facil-0.1.2"
+uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega check exemplos/ai-social-media
+uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega run exemplos/ai-social-media --timeout 300
 ```
 
 Esperado no `run`: status `ok`, saídas do exemplo em
@@ -65,20 +65,20 @@ registrar a mensagem exata.
 
 ### 3. Avaliar turma mista: link do GitHub + pasta local + zip
 
-Ainda em `$pasta/repo/entrega-facil-0.1.1`:
+Ainda em `$pasta/repo/entrega-facil-0.1.2`:
 
 ```powershell
 # zip da entrega do exemplo, gerado pelo próprio pacote:
-uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega empacotar exemplos/ai-social-media --saida "$pasta/exemplo.zip"
+uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega empacotar exemplos/ai-social-media --saida "$pasta/exemplo.zip"
 
 $lista = @"
-github; https://github.com/LuKeTempestt/entrega-facil/tree/v0.1.1/exemplos/ai-social-media
-local; $pasta/repo/entrega-facil-0.1.1/exemplos/ai-social-media
+github; https://github.com/LuKeTempestt/entrega-facil/tree/v0.1.2/exemplos/ai-social-media
+local; $pasta/repo/entrega-facil-0.1.2/exemplos/ai-social-media
 zip; $pasta/exemplo.zip
 "@
 Set-Content -Path "$pasta/lista.txt" -Value $lista -Encoding utf8
 
-uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega avaliar "$pasta/lista.txt" -o "$pasta/relatorio" --timeout 300
+uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega avaliar "$pasta/lista.txt" -o "$pasta/relatorio" --timeout 300
 ```
 
 Esperado: `relatorio/relatorio.html` + `relatorio/relatorio.csv` gerados, uma
@@ -87,9 +87,9 @@ Kaggle, o fallback para o espelho/local resolve.
 
 ### 4. Lançadores do professor com a origem padrão
 
-**Não definir `ENTREGA_ORIGEM`** — o teste é justamente o padrão (zip v0.1.1).
+**Não definir `ENTREGA_ORIGEM`** — o teste é justamente o padrão (zip v0.1.2).
 
-Windows, em `$pasta/repo/entrega-facil-0.1.1`:
+Windows, em `$pasta/repo/entrega-facil-0.1.2`:
 
 ```powershell
 professor/avaliar.cmd "$pasta/lista.txt" -o "$pasta/relatorio-cmd" --timeout 300
@@ -101,7 +101,7 @@ Linux/macOS (ou Git Bash/WSL no Windows):
 sh professor/avaliar.sh "$pasta/lista.txt" -o "$pasta/relatorio-sh" --timeout 300
 ```
 
-Esperado nos dois: usam o zip da tag v0.1.1 sem precisar de Git; se `uv` não
+Esperado nos dois: usam o zip da tag v0.1.2 sem precisar de Git; se `uv` não
 estiver no PATH, instalam pelo instalador oficial de `astral.sh` (anotar se
 aconteceu). Se a máquina de teste não tiver bash, marcar o `.sh` como
 "não verificado" em vez de pular em silêncio.

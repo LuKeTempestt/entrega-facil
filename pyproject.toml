@@ -4,13 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "entrega"
-version = "0.1.1"
+version = "0.1.2"
 description = "Prepara, executa e avalia entregas acadêmicas com dependências e dados declarados."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
+  "anyio>=4",
   "gdown>=6.5,<7",
   "httpx2[http2,brotli,zstd]",
   "ipykernel",
@@ -24,6 +25,7 @@ dependencies = [
   "pydantic>=2",
   "pyyaml",
   "requests",
+  "truststore>=0.10",
   "typer",
 ]
 

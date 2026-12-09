@@ -10,15 +10,20 @@ import csv
 import re
 import shutil
 import stat
+import time
 import urllib.request
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from entrega import arquivos
+
 from ._processo import ambiente_base, executar, remover
 
-LIMITE_ZIP_BYTES = 2 * 1024**3  # 2 GiB descompactados por entrega
-LIMITE_ZIP_ARQUIVOS = 20_000
+LIMITE_DOWNLOAD_BYTES = 2 * 1024**3  # 2 GiB recebidos por download da coleta
+INATIVIDADE_DOWNLOAD_S = 60  # sem receber bytes por esse tempo: desiste
+PRAZO_DOWNLOAD_S = 3600  # prazo total alto (o .zip da turma numa rede lenta demora)
+_BLOCO_DOWNLOAD = 1024 * 1024
 IGNORAR_COPIA = shutil.ignore_patterns(".venv*", "__pycache__", ".git", "node_modules", ".ipynb_checkpoints")
 
 
@@ -126,31 +131,65 @@ def extrair_zip(arq: Path, destino: Path) -> None:
     except zipfile.BadZipFile as exc:
         raise EntregaInacessivel(f"Arquivo .zip inválido: {arq.name}") from exc
     with zf:
+        limite_bytes, limite_arquivos = arquivos.limites_zip()
         membros = zf.infolist()
-        if len(membros) > LIMITE_ZIP_ARQUIVOS:
-            raise EntregaInacessivel(f"Zip com arquivos demais ({len(membros)}).")
-        if sum(m.file_size for m in membros) > LIMITE_ZIP_BYTES:
-            raise EntregaInacessivel("Zip grande demais depois de descompactado (> 2 GiB).")
+        if len(membros) > limite_arquivos:
+            raise EntregaInacessivel(arquivos.mensagem_zip_arquivos(len(membros), limite_arquivos))
+        if sum(m.file_size for m in membros) > limite_bytes:
+            raise EntregaInacessivel(arquivos.mensagem_zip_grande(limite_bytes))
+        restante, vistos = limite_bytes, set()
         for m in membros:
             if stat.S_ISLNK(m.external_attr >> 16):
                 continue
             alvo = (destino / m.filename).resolve()
             if not alvo.is_relative_to(raiz):
                 raise EntregaInacessivel(f"Zip com caminho perigoso: {m.filename!r}")
+            if alvo in vistos:
+                raise EntregaInacessivel(f"Zip com entrada repetida: {m.filename!r}")
+            vistos.add(alvo)
             if m.is_dir():
                 alvo.mkdir(parents=True, exist_ok=True)
                 continue
             alvo.parent.mkdir(parents=True, exist_ok=True)
             with zf.open(m) as src, open(alvo, "wb") as dst:
-                shutil.copyfileobj(src, dst)
+                while bloco := src.read(1024 * 1024):
+                    restante -= len(bloco)
+                    if restante < 0:
+                        raise EntregaInacessivel(arquivos.mensagem_zip_grande(limite_bytes))
+                    dst.write(bloco)
 
 
 def _baixar(url: str, arq: Path) -> Path:
+    """Baixa com teto de bytes, prazo de INATIVIDADE e prazo total; sem parciais."""
     req = urllib.request.Request(url, headers={"User-Agent": "entrega-avaliador"})
+    inicio = time.monotonic()
     try:
-        with urllib.request.urlopen(req, timeout=120) as resp, open(arq, "wb") as f:
-            shutil.copyfileobj(resp, f)
+        with urllib.request.urlopen(req, timeout=INATIVIDADE_DOWNLOAD_S) as resp, open(arq, "wb") as f:
+            anunciado = resp.headers.get("Content-Length")
+            if anunciado and anunciado.isdigit() and int(anunciado) > LIMITE_DOWNLOAD_BYTES:
+                raise EntregaInacessivel(
+                    f"Download grande demais ({int(anunciado):,} bytes anunciados, teto 2 GiB): {url}"
+                )
+            recebidos = 0
+            while bloco := resp.read(_BLOCO_DOWNLOAD):
+                recebidos += len(bloco)
+                if recebidos > LIMITE_DOWNLOAD_BYTES:
+                    raise EntregaInacessivel(f"Download passou de 2 GiB: {url}")
+                if time.monotonic() - inicio > PRAZO_DOWNLOAD_S:
+                    raise EntregaInacessivel(
+                        f"Download passou do prazo total de {PRAZO_DOWNLOAD_S // 60} min: {url}"
+                    )
+                f.write(bloco)
+    except EntregaInacessivel:
+        arq.unlink(missing_ok=True)
+        raise
+    except TimeoutError as exc:
+        arq.unlink(missing_ok=True)
+        raise EntregaInacessivel(
+            f"Download parado: sem receber dados por {INATIVIDADE_DOWNLOAD_S} s ({url})."
+        ) from exc
     except OSError as exc:
+        arq.unlink(missing_ok=True)
         raise EntregaInacessivel(f"Falha ao baixar {url}: {exc}") from exc
     return arq
 

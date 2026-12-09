@@ -39,12 +39,13 @@ Porque essa pasta só existe no seu computador. Quando o professor roda sua entr
 
 ### 5. Onde devo hospedar minha base de dados?
 
-- **Base do Kaggle:** use `kaggle: autor/nome-do-dataset` direto no `entrega.yaml`.
-- **Arquivo grande (> 25 MB) ou base própria:** suba no **Google Drive**, altere o compartilhamento para **"Qualquer pessoa com o link"** (Leitor) e cole a URL em `url:`.
-- **Arquivo pequeno/médio (≤ 25 MB):** pode ficar em um repositório público do **GitHub** (`url:` com link raw ou `blob/main/...`).
-- **Amostra pequena de reserva:** pode ir dentro da pasta `dados/` da própria entrega usando `caminho: dados/amostra.csv`.
+- **Base do Kaggle:** use `kaggle: autor/nome-do-dataset` (ou `url: https://www.kaggle.com/competitions/<slug>` para competições, que exigem aceite de regras e `KAGGLE_API_TOKEN` / `~/.kaggle/access_token`).
+- **Google Drive ou Google Sheets:** altere o compartilhamento para **"Qualquer pessoa com o link"** (Leitor) e cole o link normal (planilhas do Google Sheets são exportadas para CSV automaticamente).
+- **GitHub ou Hugging Face:** cole o link público do arquivo (`/blob/main/...` ou direto) — ambos são convertidos automaticamente para download.
+- **Dropbox, Zenodo ou OneDrive/SharePoint:** Dropbox (`?dl=0`) converte automaticamente para `dl=1`; no Zenodo copie o link do arquivo na seção **Files** (`?download=1`); no OneDrive/SharePoint **contas universitárias costumam exigir login institucional** (*"Somente pessoas na sua organização"*) e links curtos `1drv.ms` não funcionam — prefira Kaggle, Google Drive ("Qualquer pessoa com o link") ou GitHub público.
+- **Microsoft Teams, Moodle e Google Classroom:** links internos exigem login e **não funcionam** como fonte de dados em `entrega.yaml` — hospede a base em uma das plataformas públicas acima ou use uma amostra pequena local (`caminho: dados/amostra.csv`).
 
-Veja o passo a passo detalhado em [`guia-aluno.md`](guia-aluno.md).
+Veja a tabela completa por plataforma em [`guia-aluno.md`](guia-aluno.md).
 
 ### 6. Preciso colocar `sha256` no `entrega.yaml`?
 
@@ -75,11 +76,10 @@ O override tem prioridade sobre todas as fontes declaradas no `entrega.yaml`.
 
 ### 9. Rodar código de alunos na minha máquina é seguro? E posso compartilhar o relatório com a turma?
 
-O código de alunos nunca deve ser considerado confiável. O `entrega avaliar` oferece camadas de proteção:
+O código de alunos nunca deve ser considerado confiável. O `entrega avaliar` oferece dois níveis de isolamento:
 
-- **Ambiente virtual leve e isolado (`uv`/venv)** por entrega (apenas 11 pacotes em entregas CSV comuns, preparo local mediano de ~1,0 s com cache aquecido) e **timeout** configurável (`--timeout`, padrão 600 s; prazo da instalação configurável por `ENTREGA_TIMEOUT_PREPARO` / `--timeout-preparo`, padrão 300 s).
-- **Proteção de descompactação** contra *zip-slip*, links simbólicos maliciosos e *zip-bomb* (limites de tamanho e número de arquivos).
-- **Modo `--docker`** (recomendado para turmas reais): roda em **3 fases** — `baixar` (com rede, sem código do aluno, grava caches compartilhados), `preparar` (instala dependências do aluno sem poder alterar nada compartilhado, em volume `/venv` descartável) e `rodar` (**sem rede**, `--network none`, usuário não-root, `--cap-drop ALL`, `no-new-privileges`, `--pids-limit 512`, `--cpus` e `--memoria`). Uma entrega maliciosa não afeta o computador do professor nem outro aluno (lote de 5 entregas em 68 s com cache quente; 87 a 103 s na 1ª vez). Cada versão gera uma imagem `entrega-avaliador:<versão>-<hash>` (~940 MB); versões antigas podem ser limpas com `docker images entrega-avaliador` e `docker image rm entrega-avaliador:<tag>`.
+- **Modo padrão (sem Docker — venv isolado com `uv`):** isola as bibliotecas de cada aluno (apenas 11 pacotes em entregas CSV comuns, preparo local mediano de ~1,0 s) e impõe **timeout** (`--timeout`, padrão 600 s; prazo da instalação por `ENTREGA_TIMEOUT_PREPARO` / `--timeout-preparo`, padrão 300 s), além de proteger descompactação contra *zip-slip*, links simbólicos e *zip-bomb*. **Atenção:** nesse modo padrão, o código do aluno ainda roda **com as permissões da sua conta de usuário** — recomendado pela praticidade em turmas conhecidas.
+- **Modo `--docker` (recomendado para entregas desconhecidas ou não confiáveis):** roda em **3 fases** — `baixar` (com rede, sem código do aluno, grava caches compartilhados), `preparar` (instala dependências do aluno sem poder alterar nada compartilhado, em volume `/venv` descartável) e `rodar` (**sem rede**, `--network none`, usuário não-root, `--cap-drop ALL`, `no-new-privileges`, `--pids-limit 512`, `--cpus` e `--memoria`). Uma entrega maliciosa não afeta o computador do professor nem outro aluno (lote de 5 entregas em 68 s com cache quente; 87 a 103 s na 1ª vez). Cada versão gera uma imagem `entrega-avaliador:<versão>-<hash>` (~940 MB); versões antigas podem ser limpas com `docker images entrega-avaliador` e `docker image rm entrega-avaliador:<tag>`.
 - **Relatório anonimizado:** `relatorio.html` e `relatorio.csv` trocam origens locais apenas pelo nome (`ana`, `ana.zip`) e substituem caminhos da máquina do professor por `<entrega>`, `<relatório>`, `<testes>`, `<temp>` e `~`. Você pode compartilhar o relatório com a turma sem vazar seu nome de usuário ou diretórios locais.
 
 ### 10. O link do Google Drive de um aluno deu `base_inacessivel`. O que fazer?
@@ -89,15 +89,19 @@ Em 90% dos casos o aluno esqueceu o arquivo como **Restrito** em vez de **"Qualq
 1. Pedir ao aluno que altere a permissão no Drive (o relatório HTML já marca o status `base_inacessivel`).
 2. Se você já tem uma cópia da base da disciplina, rodar a avaliação com `--dados nome=caminho/local.csv` para não travar a correção.
 
-### 11. Posso avaliar entregas sem instalar nada (ou sem ter Git) no meu computador?
+### 11. Como funciona a entrega pelo Microsoft Teams?
 
-- **Zero instalação (no navegador):** abra [`modelos/colab/abrir_entrega.ipynb`](../modelos/colab/abrir_entrega.ipynb) diretamente no [**Google Colab**](https://colab.research.google.com/github/LuKeTempestt/entrega-facil/blob/main/modelos/colab/abrir_entrega.ipynb) ou abra o projeto em **GitHub Codespaces** usando [`.devcontainer/devcontainer.json`](../.devcontainer/devcontainer.json).
-- **No seu computador sem Git:** rode `uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega avaliar lista.txt` (ou use os lançadores [`professor/avaliar.cmd`](../professor/avaliar.cmd) / [`professor/avaliar.sh`](../professor/avaliar.sh)). Isso fixa toda a turma na versão `v0.1.1` sem precisar de Git. Para a versão mais recente sem Git, troque para `.../archive/refs/heads/main.zip`; para quem já tem Git instalado, também funciona `git+https://github.com/LuKeTempestt/entrega-facil`.
+O aluno roda `entrega empacotar` e anexa o `.zip` gerado na Tarefa do Microsoft Teams. O professor baixa o `.zip` daquele aluno e roda `entrega avaliar aluno.zip` (ou arrasta o `.zip` para cima de `avaliar.cmd`, ou sobe o `.zip` no Google Colab marcando `ENVIAR_ARQUIVOS_ZIP`). *(Moodle ou Google Classroom: baixe o `.zip` ou a pasta de envios e passe ao `entrega avaliar` do mesmo jeito.)* Veja em [`guia-professor.md`](guia-professor.md#entrega-pelo-microsoft-teams).
 
-### 12. A rede da universidade intercepta HTTPS e o `uv` ou Docker dá erro de certificado (`UnknownIssuer`). Como resolvo?
+### 12. Posso avaliar entregas sem instalar nada (ou sem ter Git) no meu computador?
+
+- **Zero instalação (no navegador):** abra [`modelos/colab/abrir_entrega.ipynb`](../modelos/colab/abrir_entrega.ipynb) diretamente no [**Google Colab**](https://colab.research.google.com/github/LuKeTempestt/entrega-facil/blob/main/modelos/colab/abrir_entrega.ipynb) — na primeira execução clique em **Executar assim mesmo** no aviso do Google; marque `ENVIAR_ARQUIVOS_ZIP` para subir o `.zip` do aluno (ou cole links em `LINK_DA_ENTREGA`). Também funciona no **GitHub Codespaces** usando [`.devcontainer/devcontainer.json`](../.devcontainer/devcontainer.json).
+- **No seu computador sem Git:** baixe [`avaliar.cmd`](https://raw.githubusercontent.com/LuKeTempestt/entrega-facil/v0.1.2/professor/avaliar.cmd) (Windows — basta arrastar o `.zip` do aluno para cima do arquivo, ou rodar `.\avaliar.cmd aluno.zip`) ou [`avaliar.sh`](https://raw.githubusercontent.com/LuKeTempestt/entrega-facil/v0.1.2/professor/avaliar.sh) (macOS/Linux), ou rode `uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega avaliar aluno.zip`. Isso fixa a versão `v0.1.2` sem precisar de Git. Para a versão mais recente sem Git, troque para `.../archive/refs/heads/main.zip`; para quem já tem Git instalado, também funciona `git+https://github.com/LuKeTempestt/entrega-facil`.
+
+### 13. A rede da universidade intercepta HTTPS e o `uv` ou Docker dá erro de certificado (`UnknownIssuer`). Como resolvo?
 
 No host, rode com `UV_SYSTEM_CERTS=1` (os lançadores `professor/avaliar.cmd` e `professor/avaliar.sh` já ativam isso automaticamente). No modo `--docker`, no Windows o próprio `entrega avaliar --docker` exporta as CAs do sistema para o build da imagem automaticamente; no Linux/macOS, defina `ENTREGA_CA_EXTRA=/caminho/ca.crt`. Veja detalhes em [`guia-professor.md`](guia-professor.md).
 
-### 13. Como funcionam os testes automatizados (`--testes`)?
+### 14. Como funcionam os testes automatizados (`--testes`)?
 
 Crie uma pasta com arquivos `test_*.py` em `pytest` verificando as saídas esperadas (por exemplo, se `resultados/resumo_burnout.csv` foi criado e tem as colunas certas) e passe `--testes pasta_testes/` no `entrega avaliar`. Os testes rodam no mesmo ambiente isolado logo após a entrega e o resultado entra direto no `relatorio.html` e no `relatorio.csv`.

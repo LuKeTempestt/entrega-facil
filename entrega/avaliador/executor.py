@@ -20,7 +20,7 @@ except ModuleNotFoundError as erro:
     # Núcleo presente com dependência faltando (ex.: gdown) = instalação quebrada.
     raise ImportError(
         f"A instalação do entrega está incompleta: falta '{erro.name}'. "
-        "Instale o pacote completo (uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega ..., "
+        "Instale o pacote completo (uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega ..., "
         "pip install -e . ou uv run --with-editable .)."
     ) from erro
 

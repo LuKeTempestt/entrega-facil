@@ -25,6 +25,11 @@ EXEMPLOS = """exemplos:
 A lista pode ser: .txt (um link ou caminho por linha; "Nome; link" também vale),
 .csv (colunas aluno/nome e link/url), pasta com .zip ou pasta com uma subpasta por aluno.
 """
+# Decisão do João (0.1.2): o padrão continua sem Docker, com este aviso só no terminal.
+AVISO_SEM_DOCKER = (
+    "Aviso: sem --docker, o código dos alunos roda com as permissões da sua conta; "
+    "para entregas de origem desconhecida, use --docker."
+)
 
 
 def configurar(p: argparse.ArgumentParser) -> argparse.ArgumentParser:
@@ -83,6 +88,8 @@ def executar_cli(args: argparse.Namespace) -> int:
         print(f"Pasta de testes não encontrada: {testes}", file=sys.stderr)
         return 2
     saida = Path(args.saida).resolve()
+    if not args.docker:
+        print(AVISO_SEM_DOCKER, file=sys.stderr, flush=True)
     cfg = Config(saida=saida, timeout=args.timeout, testes=testes.resolve() if testes else None, docker=args.docker,
                  cpus=args.cpus, memoria=args.memoria, paralelo=args.paralelo, dados=dados,
                  manter_ambientes=args.manter_ambientes)

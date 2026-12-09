@@ -347,8 +347,19 @@ def avaliar_item(item: ItemLista, slug: str, cfg: Config) -> Registro:
     t0 = time.monotonic()
     try:
         codigo = obter(item, trabalho / "codigo")
-    except EntregaInacessivel as exc:
-        reg.status, reg.mensagem, reg.stderr = "entrega_inacessivel", _primeira(exc), str(exc)
+    except Exception as exc:  # noqa: BLE001 - qualquer falha na coleta vira status; o lote continua
+        detalhe = _primeira(exc)
+        if isinstance(exc, EntregaInacessivel):
+            mensagem = detalhe
+        else:
+            mensagem = f"Não foi possível obter a entrega ({type(exc).__name__}): {detalhe}"
+        if "SSL" in type(exc).__name__ or "certificate" in str(exc).lower():
+            mensagem += (
+                " Falha de certificado ao baixar: tente de novo, use UV_SYSTEM_CERTS=1"
+                " ou peça ao aluno um .zip."
+            )
+        reg.status, reg.mensagem = "entrega_inacessivel", mensagem
+        reg.stderr = (str(exc) + "\n" + traceback.format_exc()).strip()
         return reg
     finally:
         reg.preparo_s = time.monotonic() - t0

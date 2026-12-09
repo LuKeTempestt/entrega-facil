@@ -233,3 +233,94 @@ def test_manifesto_utf8_sem_bom_com_acentos(dados, fabrica_entrega):
     assert not bruto.startswith(b"\xef\xbb\xbf"), "entrega.yaml deve ser UTF-8 sem BOM"
     assert len(dados.carregar("estudantes")) == 2
     assert dados.carregar("estudantes").iloc[0]["nome"] == "Ana"
+
+
+# --------------------------- E) 0.1.2: cotas do ZIP de dados, logs e glob ambíguo
+def test_zip_de_dados_respeita_a_cota_de_bytes(tmp_path, monkeypatch):
+    arquivos = pytest.importorskip("entrega.arquivos")
+    monkeypatch.setattr(arquivos, "LIMITE_ZIP_BYTES", 64 * 1024)
+    grande = tmp_path / "grande.zip"
+    grande.write_bytes(_zip_bytes({"x.csv": b"x" * (128 * 1024)}))
+    with pytest.raises(Exception, match="grande demais"):
+        arquivos.extrair_zip(grande, tmp_path / "extrai")
+    with pytest.raises(Exception, match="grande demais"):
+        arquivos.selecionar_arquivo(grande, None, tmp_path / "tmp")
+
+
+def test_zip_de_dados_respeita_a_cota_de_arquivos(tmp_path, monkeypatch):
+    arquivos = pytest.importorskip("entrega.arquivos")
+    monkeypatch.setattr(arquivos, "LIMITE_ZIP_ARQUIVOS", 3)
+    muitos = tmp_path / "muitos.zip"
+    muitos.write_bytes(_zip_bytes({f"a{i}.csv": b"1" for i in range(4)}))
+    with pytest.raises(Exception, match="arquivos demais"):
+        arquivos.extrair_zip(muitos, tmp_path / "extrai2")
+
+
+def test_cota_do_zip_configuravel_por_variavel_de_ambiente(tmp_path, monkeypatch):
+    arquivos = pytest.importorskip("entrega.arquivos")
+    monkeypatch.setenv("ENTREGA_ZIP_MAX_ARQUIVOS", "2")
+    arq = tmp_path / "tres.zip"
+    arq.write_bytes(_zip_bytes({f"a{i}.csv": b"1" for i in range(3)}))
+    with pytest.raises(Exception) as exc:
+        arquivos.extrair_zip(arq, tmp_path / "saida")
+    texto = str(exc.value)
+    assert "ENTREGA_ZIP_MAX_ARQUIVOS" in texto, texto
+    assert "empacotar" in texto and "link" in texto, texto
+
+
+def test_copiar_limitado_conta_bytes_reais():
+    from io import BytesIO
+
+    arquivos = pytest.importorskip("entrega.arquivos")
+    with pytest.raises(Exception, match="grande demais"):
+        arquivos._copiar_limitado(BytesIO(b"x" * 100), BytesIO(), 50)
+    saida = BytesIO()
+    assert arquivos._copiar_limitado(BytesIO(b"abc"), saida, 50) == 47
+    assert saida.getvalue() == b"abc"
+
+
+def test_processo_corta_log_gigante_na_leitura(tmp_path):
+    import os
+
+    from entrega import processo
+
+    codigo = "import sys; sys.stdout.write('x' * 2_000_000); sys.stderr.write('y' * 2_000_000)"
+    s = processo.executar([sys.executable, "-c", codigo], tmp_path, dict(os.environ), timeout=60)
+    assert s.returncode == 0
+    assert len(s.stdout) <= processo.LIMITE_LOG + 200, f"stdout não foi cortado: {len(s.stdout)}"
+    assert len(s.stderr) <= processo.LIMITE_LOG + 200, f"stderr não foi cortado: {len(s.stderr)}"
+    assert "bytes omitidos" in s.stdout and "bytes omitidos" in s.stderr
+
+
+def test_processo_timeout_mata_arvore_e_rapido(tmp_path):
+    import os
+    import subprocess
+
+    from entrega import processo
+
+    marca = tmp_path / "neto_vivo.txt"
+    neto = f"import time; time.sleep(5); open(r'{marca}', 'w').write('vivo')"
+    codigo = (
+        "import subprocess,sys,time;"
+        f"subprocess.Popen([sys.executable,'-c',{neto!r}]);"
+        "time.sleep(60)"
+    )
+    t0 = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        processo.executar([sys.executable, "-c", codigo], tmp_path, dict(os.environ), timeout=1)
+    dur = time.monotonic() - t0
+    assert dur < 20, f"timeout não matou rápido: {dur:.1f}s"
+    time.sleep(6)  # se o neto sobreviveu, ele grava a marca em 5 s
+    assert not marca.exists(), "o processo neto sobreviveu ao timeout"
+
+
+def test_glob_ambiguo_falha_listando_candidatos():
+    from entrega.arquivos import selecionar_nome
+
+    nomes = ["ok.csv", "spam.txt", "files_1/spam.txt", "files_2/spam.txt"]
+    with pytest.raises(Exception) as exc:
+        selecionar_nome(nomes, "spam.txt")
+    texto = str(exc.value)
+    for nome in ("spam.txt", "files_1/spam.txt", "files_2/spam.txt"):
+        assert nome in texto, f"candidato {nome} não listado: {texto}"
+    assert "específico" in texto

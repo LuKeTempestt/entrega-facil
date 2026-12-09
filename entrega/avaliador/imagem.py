@@ -1,7 +1,7 @@
 """Imagem Docker do modo `--docker`, construída a partir do pacote INSTALADO.
 
 Funciona igual para quem clonou o repositório e para quem instalou com
-`uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega ...`
+`uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega ...`
 (ou git+https://..., pasta local):
 
 1. o Dockerfile é dado do pacote (entrega/avaliador/docker/Dockerfile);

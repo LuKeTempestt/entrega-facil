@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from entrega import cache
 from entrega.arquivos import selecionar_arquivo
@@ -94,3 +94,51 @@ def tentar_fontes(
         except (ErroFonte, ErroManifesto, OSError, ValueError) as erro:
             rotulo = fonte.kaggle or fonte.caminho or urlsplit(fonte.url or "").hostname
             yield f"{rotulo}: {erro}"
+
+
+def normalizar_url_dados(url: str) -> tuple[str, str | None]:
+    """Converte páginas de arquivos de dados em URLs de download."""
+    partes = urlsplit(url)
+    host = partes.hostname or ""
+    segmentos = partes.path.strip("/").split("/")
+    if (
+        host == "docs.google.com"
+        and len(segmentos) == 4
+        and segmentos[:2] == ["spreadsheets", "d"]
+        and segmentos[3] == "edit"
+    ):
+        query = dict(parse_qsl(partes.query))
+        gid = query.get("gid", dict(parse_qsl(partes.fragment)).get("gid"))
+        parametros = {"format": "csv"}
+        if gid is not None:
+            parametros["gid"] = gid
+        if "resourcekey" in query:
+            parametros["resourcekey"] = query["resourcekey"]
+        csv_url = urlunsplit(
+            partes._replace(
+                path=f"/spreadsheets/d/{segmentos[2]}/export",
+                query=urlencode(parametros),
+                fragment="",
+            )
+        )
+        return csv_url, "planilha.csv"
+    if host == "huggingface.co":
+        marcador = 3 if segmentos[0] in {"datasets", "spaces"} else 2
+        if len(segmentos) >= marcador + 3 and segmentos[marcador] == "blob":
+            segmentos[marcador] = "resolve"
+            return urlunsplit(
+                partes._replace(path="/" + "/".join(segmentos), fragment="")
+            ), None
+    if (
+        host in {"zenodo.org", "www.zenodo.org", "sandbox.zenodo.org"}
+        and len(segmentos) == 2
+        and segmentos[0] in {"record", "records"}
+    ):
+        raise ErroFonte(
+            "O link do Zenodo é a página de um registro. Abra a seção Files e copie o link de download do arquivo desejado."
+        )
+    if host == "1drv.ms":
+        raise ErroFonte(
+            "Use a URL direta de download no OneDrive. O link curto 1drv.ms abre a página de compartilhamento."
+        )
+    return url, None

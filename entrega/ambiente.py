@@ -115,14 +115,35 @@ def criar_ambiente(
         pronto = f"pronto:{assinatura}"
         pendente = f"pendente:{assinatura}"
         estado = marcador.read_text(encoding="utf-8") if marcador.is_file() else ""
-        if estado == pronto and python.is_file() and (venv / "pyvenv.cfg").is_file():
+        if (
+            estado == pronto
+            and python.is_file()
+            and (venv / "pyvenv.cfg").is_file()
+            and pip_da_venv(python).is_file()
+        ):
             return python
-        if estado != pendente or not python.is_file():
+        if (
+            estado in {pronto, pendente}
+            and python.is_file()
+            and not pip_da_venv(python).is_file()
+        ):
+            # Venv desta mesma entrega criada sem pip (versão anterior, com
+            # --manter-ambientes): completa o pip e reinstala por cima.
+            _comando_uv(
+                ["venv", "--seed", "--allow-existing", "--python", manifesto.python, str(venv)],
+                raiz,
+            )
+            marcador.write_text(pendente, encoding="utf-8")
+        elif estado != pendente or not python.is_file():
             if venv.exists() and (not venv.is_dir() or any(venv.iterdir())):
                 raise ErroDependencia(
                     f"O ambiente {venv} possui outra configuração. Escolha uma pasta vazia."
                 )
-            _comando_uv(["venv", "--python", manifesto.python, str(venv)], raiz)
+            # --seed: pip próprio na venv. Sem ele, um `!pip install` do
+            # notebook cairia no pip do PATH e instalaria no Python global.
+            _comando_uv(
+                ["venv", "--seed", "--python", manifesto.python, str(venv)], raiz
+            )
             marcador.write_text(pendente, encoding="utf-8")
         with TemporaryDirectory(prefix="entrega-wheel-") as pasta:
             distribuicao = Path(pasta) / nome_wheel
@@ -172,17 +193,33 @@ def _env_permitido() -> Iterator[tuple[str, str]]:
     )
 
 
+def pip_da_venv(python: Path) -> Path:
+    """pip instalado pelo `uv venv --seed`, ao lado do Python da venv."""
+    return python.with_name("pip.exe" if os.name == "nt" else "pip")
+
+
 def ambiente_execucao(python: Path) -> dict[str, str]:
+    """Ambiente do processo do aluno e do kernel do notebook.
+
+    A pasta de scripts da venv vem primeiro no PATH (o `!pip` acha o pip da
+    venv) e PIP_REQUIRE_VIRTUALENV=1 faz qualquer outro pip recusar instalar
+    fora de uma venv.
+    """
+    scripts = str(python.parent)
+    resto = [
+        pasta
+        for pasta in os.environ.get("PATH", "").split(os.pathsep)
+        if pasta and os.path.normcase(pasta) != os.path.normcase(scripts)
+    ]
     env = dict(_env_permitido())
     env.update(
         IPYTHONDIR=str(python.parent.parent / ".ipython"),
         JUPYTER_RUNTIME_DIR=str(python.parent.parent / ".jupyter-runtime"),
+        PIP_REQUIRE_VIRTUALENV="1",
         PYTHONNOUSERSITE="1",
         PYTHONUNBUFFERED="1",
         PYTHONUTF8="1",
         VIRTUAL_ENV=str(python.parent.parent),
-        PATH=os.pathsep.join(
-            filter(None, (str(python.parent), os.environ.get("PATH")))
-        ),
+        PATH=os.pathsep.join([scripts, *resto]),
     )
     return env

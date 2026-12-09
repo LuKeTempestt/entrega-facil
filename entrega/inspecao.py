@@ -26,13 +26,44 @@ _DISTRIBUICOES = {
     "yaml": "pyyaml",
     "skimage": "scikit-image",
     "dateutil": "python-dateutil",
+    "google.protobuf": "protobuf",
 }
+# Módulos que só existem dentro do Google Colab (não estão no PyPI).
+_SO_COLAB = frozenset({"google.colab"})
+# Instalação dentro do notebook: `!pip install`, `%pip install`, `!python -m pip install`...
+_INSTALACAO_NOTEBOOK = re.compile(
+    r"^\s*[!%]\s*(?:pip3?|python3?\s+-m\s+pip|uv\s+pip|conda|mamba)\s+install\b"
+)
 _VERIFICAR = """
 import importlib.util, sys
 for nome in sys.argv[1:]:
-    if importlib.util.find_spec(nome) is None:
+    try:
+        achou = importlib.util.find_spec(nome) is not None
+    except (ImportError, ValueError):
+        achou = False
+    if not achou:
         print(nome)
 """
+
+
+def _nome_import(modulo: str) -> str:
+    """Nome verificável do import: o pacote de topo, exceto no namespace google.
+
+    `google` sozinho não é uma biblioteca: `google.colab` só existe no Colab,
+    `google.genai` vem de google-genai e `google.cloud.storage` de google-cloud-storage.
+    """
+    partes = modulo.split(".")
+    if partes[0] != "google" or len(partes) == 1:
+        return partes[0]
+    return ".".join(partes[:3] if partes[1] == "cloud" and len(partes) > 2 else partes[:2])
+
+
+def _distribuicao(nome: str) -> str:
+    if nome in _DISTRIBUICOES:
+        return _DISTRIBUICOES[nome]
+    if nome.startswith("google."):
+        return nome.replace(".", "-").replace("_", "-")
+    return nome
 
 
 def _blocos(raiz: Path) -> Iterator[tuple[Path, str, str]]:
@@ -53,7 +84,7 @@ def _blocos(raiz: Path) -> Iterator[tuple[Path, str, str]]:
             continue
 
 
-def imports_externos(raiz: Path) -> set[str]:
+def _imports(raiz: Path) -> set[str]:
     locais = {item.stem for item in raiz.glob("*.py")} | {
         item.name for item in raiz.iterdir() if item.is_dir()
     }
@@ -70,14 +101,23 @@ def imports_externos(raiz: Path) -> set[str]:
             continue
         for no in ast.walk(arvore):
             if isinstance(no, ast.Import):
-                nomes.update(alias.name.split(".")[0] for alias in no.names)
+                nomes.update(_nome_import(alias.name) for alias in no.names)
             elif isinstance(no, ast.ImportFrom) and no.level == 0 and no.module:
-                nomes.add(no.module.split(".")[0])
+                nome = _nome_import(no.module)
+                if nome == "google":  # from google import genai -> google.genai
+                    nomes.update(_nome_import(f"google.{alias.name}") for alias in no.names)
+                else:
+                    nomes.add(nome)
     return nomes - locais - sys.stdlib_module_names - {"entrega", "__future__"}
 
 
+def imports_externos(raiz: Path) -> set[str]:
+    """Imports que precisam de uma biblioteca instalada (sem os exclusivos do Colab)."""
+    return _imports(raiz) - _SO_COLAB
+
+
 def adivinhar_dependencias(raiz: Path) -> list[str]:
-    return sorted({_DISTRIBUICOES.get(nome, nome) for nome in imports_externos(raiz)})
+    return sorted({_distribuicao(nome) for nome in imports_externos(raiz)})
 
 
 def verificar(
@@ -91,11 +131,26 @@ def verificar(
     if not entrada.is_file():
         erros.append(f"Entrada não encontrada: {projeto.entrada}.")
     for arquivo, celula, codigo in _blocos(raiz):
+        local = f"{arquivo.relative_to(raiz)}{celula}"
         for numero, linha in enumerate(codigo.splitlines(), 1):
-            if _CAMINHO_ABSOLUTO.search(linha):
+            if _INSTALACAO_NOTEBOOK.match(linha):
                 avisos.append(
-                    f"Caminho absoluto em {arquivo.relative_to(raiz)}{celula}:{numero}."
+                    f"Instalação dentro do notebook em {local}:{numero} ({linha.strip()[:60]}). "
+                    f"Declare as bibliotecas em {projeto.dependencias} e apague a linha: "
+                    "o professor instala tudo antes de rodar."
                 )
+            elif _CAMINHO_ABSOLUTO.search(linha):
+                avisos.append(
+                    f"Caminho absoluto em {local}:{numero}. Ele só existe no seu computador: "
+                    'declare a base em entrega.yaml e use dados.carregar("nome") '
+                    "(ou dados.caminho), ou um caminho relativo à pasta da entrega."
+                )
+    if _imports(raiz) & _SO_COLAB:
+        avisos.append(
+            "O código importa google.colab, que só existe no Google Colab: "
+            'troque drive.mount e files.upload por dados.carregar("nome") '
+            "com a base declarada em entrega.yaml."
+        )
     bases_disponiveis = []
     for base in projeto.dados:
         arquivos = []
@@ -136,7 +191,7 @@ def verificar(
                 erros.append(f"Falha ao verificar imports: {teste.stderr.strip()}")
             else:
                 avisos.extend(
-                    f"Dependência faltando: import {nome}. Inclua {_DISTRIBUICOES.get(nome, nome)} nas dependências."
+                    f"Dependência faltando: import {nome}. Inclua {_distribuicao(nome)} nas dependências."
                     for nome in teste.stdout.splitlines()
                 )
     except (ErroEntrega, OSError, subprocess.TimeoutExpired) as erro:

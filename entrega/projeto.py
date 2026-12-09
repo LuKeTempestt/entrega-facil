@@ -64,8 +64,12 @@ def empacotar(raiz: Path, destino: Path) -> Path:
     try:
         with ZipFile(temporario, "w", compression=ZIP_DEFLATED) as zipado:
             for arquivo in arquivos_projeto(raiz):
-                if arquivo in (destino, temporario) or any(
-                    arquivo.is_relative_to(saida) for saida in saidas
+                # O notebook executado é saída do `entrega run`, não do aluno.
+                # Fica fora só aqui: executor._artefatos usa arquivos_projeto para achá-lo.
+                if (
+                    arquivo in (destino, temporario)
+                    or arquivo.name.lower().endswith(".executado.ipynb")
+                    or any(arquivo.is_relative_to(saida) for saida in saidas)
                 ):
                     continue
                 zipado.write(arquivo, arquivo.relative_to(raiz))

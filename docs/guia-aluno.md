@@ -11,10 +11,10 @@ Este guia explica como preparar, conferir e entregar sua atividade de programaç
 - Pacote `entrega` instalado no seu ambiente (não precisa de Git):
 
 ```bash
-pip install https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip
+pip install https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip
 ```
 
-*(Ou rode sem instalar nada usando `uvx`: `uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega --help`. Para a versão mais recente sem Git, troque para `.../archive/refs/heads/main.zip`; para quem tem Git, vale `git+https://github.com/LuKeTempestt/entrega-facil`; se você clonou o repositório localmente, use `pip install -e .`.)*
+*(Ou rode sem instalar nada usando `uvx`: `uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega --help`. Para a versão mais recente sem Git, troque para `.../archive/refs/heads/main.zip`; para quem tem Git, vale `git+https://github.com/LuKeTempestt/entrega-facil`; se você clonou o repositório localmente, use `pip install -e .`.)*
 
 ---
 
@@ -116,6 +116,19 @@ Veja uma entrega completa funcionando em [`exemplos/ai-social-media/`](../exempl
 
 ---
 
+### Usando com Jupyter Notebook ou Google Colab
+
+Se você desenvolve sua atividade no **Jupyter Notebook** local ou no **Google Colab**:
+
+1. **Para rodar células durante o desenvolvimento:** instale o pacote `entrega` no seu ambiente local (`pip install https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip`) para evitar `ModuleNotFoundError: No module named 'entrega'` ao executar células direto no Jupyter.
+2. **No `entrega.yaml`:** coloque `entrada: analise.ipynb` (o nome do seu notebook).
+3. **Limpe comandos específicos do Colab antes de entregar:**
+   - **Não deixe `!pip install ...` nem `%pip install ...`** nas células do notebook entregue — declare todas as bibliotecas em `requirements.txt`.
+   - **Não use `from google.colab import drive; drive.mount(...)`** nem caminhos `/content/drive/...` — carregue a base com `dados.carregar("...")` e salve gráficos em `Path("resultados")`.
+4. **Conferência final:** rode `entrega check` e `entrega run .` antes de enviar. O `entrega run` executa o notebook da primeira à última célula e salva a cópia executada em `<nome>.executado.ipynb` (que é ignorada automaticamente pelo `entrega empacotar`).
+
+---
+
 ### Passo 3 — Conferir antes de enviar (`entrega check`)
 
 Antes de enviar, rode a verificação automática na raiz da sua pasta (ou `entrega check minha-pasta`; aceita também `--timeout-preparo SEGUNDOS` se a instalação das bibliotecas for lenta):
@@ -172,7 +185,7 @@ Execução concluída.
 
 ### Passo 4 — Empacotar e enviar (`entrega empacotar`)
 
-Se você vai entregar pelo **Moodle**, **Google Classroom** ou e-mail como arquivo `.zip`, gere o pacote com:
+Gere o arquivo `.zip` da sua atividade e **anexe esse `.zip` na Tarefa do Microsoft Teams** *(Moodle ou Google Classroom: anexe o mesmo `.zip`)*:
 
 ```bash
 entrega empacotar
@@ -187,8 +200,6 @@ ZIP criado em .../ai-social-media.zip.
 ```
 
 O comando exclui automaticamente pastas e arquivos desnecessários ou sensíveis (arquivos/pastas ocultos como `.venv` e `.git`, `venv`, `env`, `__pycache__`, `node_modules`, `kaggle.json` e os arquivos já gerados dentro de `saidas:`, como `resultados/`).
-
-Se a entrega for via **GitHub**, basta subir os arquivos (`entrega.yaml`, `requirements.txt`, seu `.py` ou `.ipynb` e eventuais arquivos pequenos em `dados/`) para um repositório **público** e enviar o link do repositório ao professor.
 
 ---
 
@@ -211,7 +222,8 @@ dados:
 ```
 
 - **Por que usar:** o arquivo fica sempre atualizado na origem e o `entrega` descompacta o `.zip` automaticamente usando o padrão em `arquivo:`.
-- **Atenção:** algumas competições ou bases restritas do Kaggle exigem credenciais (`~/.kaggle/kaggle.json`) ou aceite de termos no site. Se usar uma base assim, adicione uma segunda fonte (Google Drive ou GitHub) como reserva.
+- **Competições do Kaggle:** também funcionam usando a URL completa da competição (`https://www.kaggle.com/competitions/<nome-da-competicao>`) em `url:` ou `kaggle:`.
+- **Atenção:** competições ou bases privadas do Kaggle exigem aceitar as regras/termos no site e configurar o token `KAGGLE_API_TOKEN` (ou salvar em `~/.kaggle/access_token`). Se usar uma base restrita, adicione uma segunda fonte (Google Drive ou GitHub) como reserva.
 
 ### 2. Google Drive
 
@@ -249,9 +261,22 @@ dados:
 
 *(Modelo ilustrativo: substitua `seu-usuario/seu-repo` pelo endereço do seu repositório público. URLs normais do GitHub com `/blob/main/...` também funcionam no contrato, mas a URL `raw.githubusercontent.com` evita redirecionamentos extras.)*
 
-### 4. Outro link direto (portais abertos, Zenodo, Hugging Face)
+### 4. Como pegar o link certo da base de dados em cada plataforma
 
-Qualquer URL HTTP/HTTPS pública que baixe o arquivo direto (ou um `.zip` contendo o arquivo) funciona em `url:`:
+| Plataforma | Link aceito em `entrega.yaml` | O que o aluno precisa conferir |
+|---|---|---|
+| **Kaggle (dataset)** | `kaggle: dono/dataset` ou `url: https://www.kaggle.com/datasets/dono/dataset` | Bases públicas baixam sem login; bases privadas exigem `KAGGLE_API_TOKEN` ou `~/.kaggle/access_token`. |
+| **Kaggle (competição)** | `url: https://www.kaggle.com/competitions/<slug>` | Requer entrar no Kaggle, aceitar as regras da competição e configurar `KAGGLE_API_TOKEN` ou `~/.kaggle/access_token`. |
+| **Google Drive** | `url: https://drive.google.com/file/d/<ID>/view?usp=sharing` (ou link da pasta `/drive/folders/<ID>` com `arquivo:`) | Compartilhamento em **"Qualquer pessoa com o link"** (Leitor). |
+| **Google Sheets** | `url: https://docs.google.com/spreadsheets/d/<ID>/edit?usp=sharing` (com ou sem `#gid=...`) | Compartilhamento em **"Qualquer pessoa com o link"** (Leitor); convertido automaticamente para CSV (preservando a aba `gid`). |
+| **GitHub** | `url: https://github.com/<u/r>/blob/main/dados/x.csv` ou `raw.githubusercontent.com/...` | Repositório **público**; links `/blob/` e arquivos LFS são resolvidos automaticamente. |
+| **Hugging Face** | `url: https://huggingface.co/datasets/<dono>/<repo>/blob/main/arquivo.csv` (ou `/resolve/main/...`) | Dataset **público**; `/blob/` é convertido automaticamente para `/resolve/`. |
+| **Dropbox** | `url: https://www.dropbox.com/scl/fi/<id>/dados.csv?rlkey=<chave>&dl=0` | Link compartilhado público; `dl=0` é trocado por `dl=1` automaticamente preservando `rlkey`. |
+| **Zenodo** | `url: https://zenodo.org/records/<ID>/files/<arquivo>?download=1` | **Não cole** a página do registro (`/records/<ID>`); abra a seção **Files** e copie o link de download do arquivo. |
+| **OneDrive / SharePoint** | URL direta em `onedrive.live.com` ou `*.sharepoint.com` com acesso público | **Atenção em contas universitárias:** links do OneDrive/SharePoint institucional costumam exigir login (*"Somente pessoas na sua organização"*) e falham com `base_inacessivel`. Além disso, links curtos `1drv.ms` não funcionam. Prefira Kaggle, Google Drive ("Qualquer pessoa com o link") ou GitHub público. |
+| **Microsoft Teams / Moodle / Google Classroom** | *(não suportado diretamente para bases)* | Links internos (`sharepoint.com` privado, `pluginfile.php`, `classroom.google.com`) **exigem login** e retornam página HTML. Suba a base em uma das opções públicas acima (ou peça ao professor para rodar com `--dados`). |
+
+Qualquer outra URL HTTP/HTTPS pública que devolva o arquivo diretamente (portais de dados abertos, `.csv`, `.parquet`, `.zip` etc.) também funciona em `url:`:
 
 ```yaml
 dados:

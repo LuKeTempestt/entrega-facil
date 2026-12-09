@@ -4,73 +4,98 @@ Este guia explica como corrigir uma entrega ou uma turma inteira sem instalar bi
 
 ---
 
-## Comece aqui (o jeito mais simples)
+## Entrega pelo Microsoft Teams
 
-### Sem instalar nada no computador (Google Colab)
+1. **Aluno:** roda `entrega empacotar` na pasta do trabalho e **anexa o arquivo `.zip` gerado** na Tarefa (*Assignment*) do Microsoft Teams.
+2. **Professor:** abre a entrega do aluno no Teams, baixa o `.zip` e roda com 1 comando (ou arrasta o `.zip` para cima de `avaliar.cmd`, ou sobe no Google Colab com `ENVIAR_ARQUIVOS_ZIP`):
+
+```bash
+entrega avaliar Maria_Clara_Silva.zip
+```
+
+> **Bases no OneDrive/SharePoint da universidade:** links de contas universitárias do Microsoft 365 costumam exigir login institucional (*"Somente pessoas na sua organização"*) e falham com `base_inacessivel`. Oriente os alunos a hospedar a **base de dados** no Kaggle, Google Drive ("Qualquer pessoa com o link") ou GitHub público — ou rode com `--dados nome=minha_copia.csv`.
+
+*(Moodle ou Google Classroom: baixe o `.zip` do aluno — ou a pasta de envios — e passe ao `entrega avaliar` do mesmo jeito.)*
+
+---
+
+## Comece aqui (para quem nunca abriu um terminal)
+
+### 1. Sem instalar nada no computador (Google Colab)
 
 [![Abrir no Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/LuKeTempestt/entrega-facil/blob/main/modelos/colab/abrir_entrega.ipynb)
 
-1. Clique no botão **Abrir no Colab** acima.
-2. Cole o link da entrega do aluno em `LINK_DA_ENTREGA` (vários links: um por linha).
-3. Clique no botão **▶** da célula.
-4. O que você deve ver na tela: primeiro a mensagem `Instalando entrega (cerca de 1 minuto)...`; depois, o relatório HTML completo com status, gráficos e logs direto na página, mais o caminho do `relatorio.html` e do `relatorio.csv`.
+1. Clique em **Abrir no Colab** e entre com sua conta Google.
+2. **Se baixou o `.zip` do aluno no Microsoft Teams:** marque `ENVIAR_ARQUIVOS_ZIP`. *(Se recebeu links do GitHub/Drive, cole em `LINK_DA_ENTREGA`.)*
+3. Clique em **▶**. Na 1ª vez, o Google mostra *"Este notebook não é de autoria do Google"* — clique em **Executar assim mesmo**.
+4. Se marcou `ENVIAR_ARQUIVOS_ZIP`, clique em **Escolher arquivos** e selecione o `.zip` do aluno.
+5. Você verá `Instalando entrega (cerca de 1 minuto)...` e, logo abaixo, o relatório HTML com status, gráficos e logs (mais os caminhos de `relatorio.html` e `relatorio.csv`).
 
-### Em 1 comando no seu computador (usando `uvx`, sem Git)
+### 2. Pelos lançadores prontos (instalam o `uv` sozinhos e abrem o relatório)
 
-Não precisa de Git instalado: o comando usa o `.zip` da versão fixa **`v0.1.1`** para avaliar toda a turma com a mesma versão.
+Os lançadores instalam o `uv` automaticamente se faltar, ativam `UV_SYSTEM_CERTS=1` e abrem `relatorio.html` no navegador ao terminar.
 
-1. Salve os links das entregas em um arquivo `lista.txt` (um link por linha) — ou coloque todos os `.zip` baixados do Moodle/Classroom em uma pasta `entregas/`.
-2. Abra o terminal na pasta onde está `lista.txt`.
-3. Rode exatamente este comando:
+#### No Windows (`avaliar.cmd`)
 
-```bash
-uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega avaliar lista.txt
+1. Baixe o arquivo puro: [**avaliar.cmd**](https://raw.githubusercontent.com/LuKeTempestt/entrega-facil/v0.1.2/professor/avaliar.cmd) (botão direito → **Salvar link como...**; também em [`professor/avaliar.cmd`](../professor/avaliar.cmd)).
+2. Salve `avaliar.cmd` junto do **`.zip` baixado do Teams** (ou de uma pasta com vários `.zip`).
+3. **Sem terminal:** arraste o `.zip` (ou a pasta) para cima de `avaliar.cmd` — ou dê **duplo clique**, cole o caminho e aperte Enter. A janela não fecha sozinha no fim e o `relatorio.html` abre no navegador.
+4. **Pelo terminal:** abra a pasta no Explorador de Arquivos, clique na barra de endereço lá em cima, digite `cmd`, aperte Enter e rode (com **ponto e barra invertida** `.\` no início):
+
+```bat
+.\avaliar.cmd aluno.zip
 ```
 
-4. O que você deve ver na tela ao terminar:
+*(Com vários arquivos numa pasta: `.\avaliar.cmd pasta_com_zips`. Na raiz do repositório clonado: `professor\avaliar.cmd aluno.zip`.)*
+
+#### No macOS ou Linux (`avaliar.sh`)
+
+1. Baixe o arquivo puro: [**avaliar.sh**](https://raw.githubusercontent.com/LuKeTempestt/entrega-facil/v0.1.2/professor/avaliar.sh) (botão direito → **Salvar link como...**; também em [`professor/avaliar.sh`](../professor/avaliar.sh)).
+2. Abra o terminal na pasta (Mac: botão direito na pasta → **Novo Terminal na Pasta**; Linux: botão direito → **Abrir no Terminal**).
+3. Na 1ª vez, dê permissão e rode:
+
+```bash
+chmod +x avaliar.sh
+./avaliar.sh aluno.zip
+```
+
+4. Sem `uv`, você verá `uv não encontrado; instalando pelo instalador oficial (https://astral.sh/uv)...`; ao fim, `relatorio.html` abre no navegador (`open` no Mac, `xdg-open` no Linux). *(Aceita todas as opções de `entrega avaliar`: `--help`, `--docker`, `--testes`, `--dados`.)*
+
+### 3. Em 1 comando direto no terminal (usando `uvx`, sem Git)
+
+Usa o `.zip` da versão fixa **`v0.1.2`** (sem precisar de Git):
+
+1. Se ainda não tem o `uv`, instale em 1 comando:
+   - **Windows (PowerShell):** `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+   - **macOS / Linux:** `curl -LsSf https://astral.sh/uv/install.sh | sh`
+2. Abra o terminal na pasta onde está o `.zip` do aluno (ou uma pasta de `.zip`) e rode:
+
+```bash
+uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega avaliar aluno.zip
+```
+
+3. Ao terminar, você verá:
 
 ```text
-28/30 entregas ok.
+1/1 entregas ok.
 Relatório: relatorio_entregas/relatorio.html
 Planilha:  relatorio_entregas/relatorio.csv
 ```
 
-5. Dê clique duplo em `relatorio_entregas/relatorio.html` para ver os gráficos no navegador, ou em `relatorio_entregas/relatorio.csv` para abrir a planilha direto no Excel em português.
+4. Dê clique duplo em `relatorio_entregas/relatorio.html` (abre no navegador) ou em `relatorio_entregas/relatorio.csv` (abre direto no Excel em português).
 
-*(Alternativas: para a **versão mais recente** sem Git, use `https://github.com/LuKeTempestt/entrega-facil/archive/refs/heads/main.zip`; para quem **já tem Git instalado**, também funciona `uvx --from git+https://github.com/LuKeTempestt/entrega-facil entrega avaliar lista.txt`. Se a rede da sua universidade ou antivírus bloquear downloads HTTPS com `UnknownIssuer`, rode antes `$env:UV_SYSTEM_CERTS = "1"` no Windows PowerShell ou `export UV_SYSTEM_CERTS=1` no Linux/macOS.)*
+*(Alternativas: passe `pasta_com_zips` ou `lista.txt` no lugar de `aluno.zip`; para a versão mais recente sem Git, troque para `.../archive/refs/heads/main.zip`; para quem já tem Git, vale `git+https://github.com/LuKeTempestt/entrega-facil`. Em redes com interceptação HTTPS/`UnknownIssuer`, rode antes `$env:UV_SYSTEM_CERTS = "1"` no PowerShell ou `export UV_SYSTEM_CERTS=1` no Linux/macOS.)*
 
-### Pelos lançadores prontos (instalam o `uv` automaticamente)
-
-Se você não quer instalar nem o `uv` na mão, use [`professor/avaliar.cmd`](../professor/avaliar.cmd) (Windows) ou [`professor/avaliar.sh`](../professor/avaliar.sh) (Linux/macOS). Eles instalam o `uv` pelo instalador oficial se ele ainda não existir e já ativam `UV_SYSTEM_CERTS=1`:
-
-1. Abra o terminal na pasta onde salvou o lançador e o arquivo `lista.txt`.
-2. Rode exatamente:
-
-```bash
-# Windows
-professor/avaliar.cmd lista.txt
-
-# Linux / macOS
-./professor/avaliar.sh lista.txt
-```
-
-3. Na primeira vez sem `uv`, você verá `uv não encontrado; instalando pelo instalador oficial (https://astral.sh/uv)...`; em seguida o avaliador roda e mostra na tela os caminhos de `relatorio_entregas/relatorio.html` e `relatorio_entregas/relatorio.csv`. *(Todas as opções do `entrega avaliar` funcionam igual: `--help`, `--docker`, `--testes`, `--dados`.)*
+> **Aviso de segurança (modo padrão vs `--docker`):** por padrão (sem `--docker`), cada entrega roda em um ambiente Python isolado (`venv`), mas **com as permissões da sua conta de usuário** — escolha feita para ser simples e rápida em turmas conhecidas. Para entregas de origem desconhecida ou código não confiável, use `--docker` (veja **Opção 3B** abaixo).
 
 ---
 
 ## Pré-requisitos (para rodar localmente)
 
-Para rodar localmente no seu computador:
-
-- Python **3.11 ou superior**.
-- [`uv`](https://docs.astral.sh/uv/) instalado (por exemplo, `pip install --user uv`; o núcleo encontra o `uv` automaticamente mesmo fora do `PATH`, procurando no `PATH`, ao lado do Python, via `uv.find_uv_bin()` e na pasta de scripts de usuário).
-- **Jeito mais rápido (1 comando, sem Git e sem instalar nada no seu Python):**
-  `uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega avaliar lista.txt`
-  *(Versão mais recente sem Git: `.../archive/refs/heads/main.zip`; para quem tem Git: `uvx --from git+https://github.com/LuKeTempestt/entrega-facil entrega avaliar lista.txt`.)*
-- **Ou instalando o pacote `entrega`:** `pip install https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip` (para quem tem Git: `pip install git+https://github.com/LuKeTempestt/entrega-facil`; no repositório clonado localmente: `pip install -e .` ou `python -m uv run --no-project --python 3.11 --with-editable . --with uv python -m entrega.avaliador ...`).
-- Opcional (recomendado para turmas reais): **Docker** para isolar código não confiável dos alunos.
-
-> Se preferir **não instalar nada localmente**, vá direto para a opção **3A (Google Colab)** ou **3C (Devcontainer / GitHub Codespaces)**.
+- Python **3.11 ou superior** e [`uv`](https://docs.astral.sh/uv/) (por exemplo, `pip install --user uv`; o núcleo encontra o `uv` automaticamente mesmo fora do `PATH`).
+- **Sem instalar no Python:** use `uvx` (passo 3 acima) ou os lançadores.
+- **Instalando o pacote `entrega`:** `pip install https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip` *(ou `pip install -e .` num clone local; no desenvolvimento, `python -m uv run --no-project --python 3.11 --with-editable . --with uv python -m entrega.avaliador ...`)*.
+- Opcional (recomendado para entregas desconhecidas): **Docker**. *(Zero instalação: **Colab** ou **Devcontainer/Codespaces** abaixo.)*
 
 ---
 
@@ -84,7 +109,7 @@ Use para conferir rapidamente a entrega de um aluno (pasta local, arquivo `.zip`
 # Link de repositório no GitHub
 entrega run https://github.com/aluno/trabalho-dados
 
-# Arquivo .zip baixado do Moodle/Classroom
+# Arquivo .zip de um aluno baixado do Microsoft Teams
 entrega run entregas/Maria_Clara_Silva_20260142.zip
 
 # Pasta local (por exemplo, o projeto-modelo deste repositório), com limite de 5 min
@@ -112,43 +137,26 @@ Quando você tem dezenas de entregas, use `entrega avaliar <lista>` (também fun
 
 #### Formatos aceitos para `<lista>`
 
-1. **Arquivo `.txt`** — um link ou caminho por linha (linhas começando com `#` são ignoradas; também aceita `Nome; link` ou tabulação):
-
-   ```text
-   # Atividade 1 - Turma A
-   Maria Clara Silva; https://github.com/mariaclara/atividade-1
-   João Pedro Souza; https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view?usp=sharing
-   Ana Beatriz; entregas/ana_beatriz.zip
-   ```
-
-2. **Arquivo `.csv`** — exportado de formulário, Moodle ou Classroom (detecta vírgula, ponto e vírgula ou tabulação; reconhece colunas `aluno`/`nome`/`estudante`/`matricula` e `link`/`url`/`entrega`/`repositorio`/`caminho`):
-
-   ```csv
-   aluno,link
-   Maria Clara Silva,https://github.com/mariaclara/atividade-1
-   João Pedro Souza,entregas/joao_pedro.zip
-   ```
-
-3. **Pasta com arquivos `.zip`** — baixe todos os envios do Moodle/Classroom em uma pasta e passe a pasta diretamente (a extração bloqueia *zip-slip*, links simbólicos e *zip-bomb* acima de 2 GiB ou 20.000 arquivos).
-4. **Pasta com subpastas** — uma subpasta por aluno, cada uma contendo seu `entrega.yaml` (ou um único `.zip` / pasta de entrega).
+1. **Um `.zip` individual** — por exemplo, o `.zip` de um aluno baixado do Microsoft Teams.
+2. **Pasta com arquivos `.zip` ou com subpastas** — uma pasta com vários `.zip` (ou uma subpasta por aluno com seu `entrega.yaml`). A extração bloqueia *zip-slip*, links simbólicos e *zip-bomb* acima de 2 GiB ou 20.000 arquivos.
+3. **Arquivo `.txt`** — um link ou caminho por linha (linhas com `#` são ignoradas; aceita `Nome; link` ou tabulação).
+4. **Arquivo `.csv`** — vírgula, ponto e vírgula ou tabulação, com colunas `aluno`/`nome` e `link`/`url`.
 
 #### Comandos principais
 
 ```bash
-# Avaliação básica (gera relatorio_entregas/relatorio.html e relatorio.csv)
-entrega avaliar lista.txt
+# Um .zip baixado do Microsoft Teams
+entrega avaliar Maria_Clara_Silva.zip
 
-# Com testes automatizados (pytest), limite de 5 min por aluno e 4 execuções em paralelo
-entrega avaliar turma.csv --testes testes_professor/ --timeout 300 --paralelo 4
+# Pasta com vários .zip, testes pytest, limite de 5 min e 4 execuções em paralelo
+entrega avaliar pasta_com_zips/ --testes testes_professor/ --timeout 300 --paralelo 4
 
 # Salvando em pasta específica e com título personalizado
-entrega avaliar pasta_com_zips/ --saida correcao_p1 --titulo "Atividade 1 - Dados"
+entrega avaliar lista.txt --saida correcao_p1 --titulo "Atividade 1 - Dados"
 
-# Também funciona sem o subcomando principal (com o pacote instalado):
-python -m entrega.avaliador lista.txt --timeout 300
-
-# Ou em ambiente efêmero via uv (sem instalar globalmente; recomendado no desenvolvimento):
-python -m uv run --no-project --python 3.11 --with-editable . --with uv python -m entrega.avaliador lista.txt --timeout 300
+# Sem o subcomando principal (pacote instalado ou ambiente efêmero via uv):
+python -m entrega.avaliador aluno.zip --timeout 300
+python -m uv run --no-project --python 3.11 --with-editable . --with uv python -m entrega.avaliador aluno.zip --timeout 300
 ```
 
 #### Opções disponíveis no `entrega avaliar`
@@ -157,7 +165,7 @@ python -m uv run --no-project --python 3.11 --with-editable . --with uv python -
 
 | Opção | Padrão | Para que serve |
 |---|---|---|
-| `lista` | *(obrigatório)* | Arquivo `.txt`/`.csv` com links, pasta com `.zip`, pasta com subpastas ou um `.zip`. |
+| `lista` | *(obrigatório)* | Um `.zip`, pasta com `.zip`, pasta com subpastas ou arquivo `.txt`/`.csv`. |
 | `--saida`, `-o` | `relatorio_entregas` | Pasta onde serão salvos `relatorio.html`, `relatorio.csv` e `figuras/`. |
 | `--testes` | — | Pasta com testes `pytest` do professor rodados em cópia isolada após o código do aluno. |
 | `--timeout` | `600` | Tempo máximo (em segundos) por entrega (encerra toda a árvore de processos ao estourar). |
@@ -170,20 +178,7 @@ python -m uv run --no-project --python 3.11 --with-editable . --with uv python -
 | `--titulo` | atividade do 1º `entrega.yaml` | Título exibido no topo do relatório HTML. |
 | `--manter-ambientes` | desligado | Não apaga os ambientes virtuais depois de avaliar (útil para depuração). |
 
-> **Variável `ENTREGA_TIMEOUT_PREPARO` (instalações pesadas):** o limite padrão do `uv pip install` é `300` s. Para atividades com pacotes grandes (como `torch`) ou internet lenta, aumente o limite via `--timeout-preparo 900` (em `entrega check`, `entrega run`, `entrega avaliar` ou `python -m entrega.avaliador`) ou pela variável `ENTREGA_TIMEOUT_PREPARO` (precedência: `--timeout-preparo` > `ENTREGA_TIMEOUT_PREPARO` > `300` s):
->
-> ```powershell
-> # Windows (PowerShell)
-> $env:ENTREGA_TIMEOUT_PREPARO = "900"
-> entrega avaliar lista.txt
-> ```
->
-> ```bash
-> # Linux / macOS
-> ENTREGA_TIMEOUT_PREPARO=900 entrega avaliar lista.txt
-> ```
->
-> Também vale no modo `--docker`: a variável é repassada ao contêiner apenas na fase de preparo (com rede) e, se o prazo estourar, a entrega sai como `erro_dependencia` (por exemplo, `"A instalação com uv excedeu 0.001 s."`).
+> **Variável `ENTREGA_TIMEOUT_PREPARO`:** o limite padrão do `uv pip install` é `300` s. Para pacotes pesados (como `torch`), aumente com `--timeout-preparo 900` ou `ENTREGA_TIMEOUT_PREPARO=900` (precedência: `--timeout-preparo` > variável > `300` s). Vale também no `--docker`: a variável vai ao contêiner só na fase de preparo e, se estourar, sai como `erro_dependencia` (ex.: `"A instalação com uv excedeu 0.001 s."`).
 
 #### O que sai no relatório
 
@@ -216,20 +211,16 @@ Planilha:  relatorio_entregas/relatorio.csv
 
 #### Opção 3A — Google Colab (zero instalação)
 
-Use o notebook pronto [`modelos/colab/abrir_entrega.ipynb`](../modelos/colab/abrir_entrega.ipynb) para rodar entregas direto no navegador, sem instalar Python na sua máquina:
+Abra [`modelos/colab/abrir_entrega.ipynb`](../modelos/colab/abrir_entrega.ipynb) no [**Google Colab**](https://colab.research.google.com/github/LuKeTempestt/entrega-facil/blob/main/modelos/colab/abrir_entrega.ipynb) (passo a passo no topo deste guia). Campos do formulário na célula **`▶ Abrir e rodar a entrega`**:
 
-[![Abrir no Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/LuKeTempestt/entrega-facil/blob/main/modelos/colab/abrir_entrega.ipynb)
+- **`ENVIAR_ARQUIVOS_ZIP`**: marque para subir o `.zip` do aluno baixado do Microsoft Teams (aparece o botão **Escolher arquivos**).
+- **`LINK_DA_ENTREGA`**: cole link(s) de GitHub, Drive ou `.zip` (um por linha ou separados por vírgula).
+- **`PASTA_DE_TESTES`** *(opcional)*: pasta com testes `pytest` (só monte seu Google Drive se precisar ler testes de lá).
+- **`TROCAR_BASE`** *(opcional)*: substitui a base no formato `nome=link_ou_caminho`.
+- **`TEMPO_LIMITE_SEGUNDOS`**: limite por entrega (padrão `600`).
+- **`INSTALAR_DE`**: pacote instalado pelo Colab (padrão `git+https://github.com/LuKeTempestt/entrega-facil@v0.1.2`; também aceita `.../archive/refs/tags/v0.1.2.zip` ou `.../archive/refs/heads/main.zip`).
 
-1. Clique no botão **Abrir no Colab** acima (ou abra [`modelos/colab/abrir_entrega.ipynb`](../modelos/colab/abrir_entrega.ipynb) direto do GitHub).
-2. Preencha os campos do formulário na célula **`▶ Abrir e rodar a entrega`**:
-   - **`LINK_DA_ENTREGA`**: cole o link do GitHub, Google Drive ou `.zip` (vários links: um por linha ou separados por vírgula).
-   - **`PASTA_DE_TESTES`** *(opcional)*: caminho da pasta de testes `pytest` (ex.: `/content/drive/MyDrive/testes_atv2`; só monte seu Google Drive se precisar ler testes de lá).
-   - **`TROCAR_BASE`** *(opcional)*: substitui a base no formato `nome=link_ou_caminho`.
-   - **`TEMPO_LIMITE_SEGUNDOS`**: limite em segundos por entrega (padrão `600`).
-   - **`INSTALAR_DE`**: endereço de onde o Colab instala o pacote `entrega` (padrão no notebook: `git+https://github.com/LuKeTempestt/entrega-facil@v0.1.1`, versão fixa `v0.1.1`; também aceita `https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip` ou `.../archive/refs/heads/main.zip` para a versão mais recente).
-3. Clique em **▶** para executar a célula. Ela instala `uv` e `entrega` (cerca de 1 minuto na primeira vez da sessão), executa `python -m entrega.avaliador`, exibe o `relatorio.html` dentro do próprio Colab e salva `relatorio.html` e `relatorio.csv` em `/content/avaliacao/relatorio/`.
-
-> **Segurança no Colab:** o código do aluno roda na máquina descartável do Colab. Evite montar o seu Google Drive pessoal se não precisar de testes armazenados nele.
+O código do aluno roda na máquina descartável do Colab e salva `relatorio.html` e `relatorio.csv` em `/content/avaliacao/relatorio/`. *(Na 1ª execução, clique em **Executar assim mesmo** no aviso "Este notebook não é de autoria do Google".)*
 
 #### Opção 3B — Modo `--docker` (segurança e isolamento entre alunos)
 
@@ -256,7 +247,7 @@ docker image rm entrega-avaliador:<tag>
 #### Riscos aceitos (o que vale saber antes de usar)
 
 - **Lançadores (`professor/avaliar.cmd` e `professor/avaliar.sh`):** se o `uv` não estiver instalado, eles usam os instaladores oficiais do `uv` (`irm ... | iex` no Windows e `curl ... | sh` no Linux/macOS) **sem verificação de checksum**. Se preferir, instale o `uv` manualmente antes de rodar o lançador.
-- **Tags no GitHub:** a tag `v0.1.1` fixa a versão para a turma, mas uma tag do GitHub pode ser movida pelo dono do repositório.
+- **Tags no GitHub:** a tag `v0.1.2` fixa a versão para a turma, mas uma tag do GitHub pode ser movida pelo dono do repositório.
 - **Arquiteturas ainda não testadas:** o fluxo ainda **não foi testado em `arm64` / macOS** (validado em Windows x64 e Linux Debian bookworm).
 
 #### Opção 3C — Devcontainer / GitHub Codespaces
@@ -321,7 +312,7 @@ ENTREGA_DADOS_ESTUDANTES=/dados/estudantes_prova.csv entrega avaliar lista.txt
 
 ### Rede de universidade / antivírus que intercepta HTTPS (`invalid peer certificate: UnknownIssuer`)
 
-Redes corporativas, laboratórios de universidade e alguns antivírus inspecionam tráfego HTTPS usando um certificado raiz (CA) próprio. Quando isso acontece, `uv` ou `pip` falha com `invalid peer certificate: UnknownIssuer`. *(Em máquinas e redes sem interceptação HTTPS, nenhuma configuração extra é necessária.)*
+Redes corporativas, laboratórios de universidade e alguns antivírus inspecionam tráfego HTTPS usando um certificado raiz (CA) próprio. Os downloads de dados (Kaggle, Google Drive e HTTP) já usam automaticamente os certificados confiáveis do sistema via `truststore`. Para o `uv` (que pode acusar `invalid peer certificate: UnknownIssuer` nessas redes): *(em redes sem interceptação HTTPS, nenhuma configuração extra é necessária.)*
 
 - **No computador local (modo `uv`):** defina `UV_SYSTEM_CERTS=1` antes de rodar o comando, para que o `uv` confie nos certificados do sistema operacional:
 
@@ -344,8 +335,8 @@ Redes corporativas, laboratórios de universidade e alguns antivírus inspeciona
 
 | Problema / Sintoma | Causa provável | Como resolver |
 |---|---|---|
-| `base_inacessivel` (Google Drive) | O aluno deixou o link como **Restrito** em vez de "Qualquer pessoa com o link", ou enviou link de pasta sem `gdown` instalado. | Peça ao aluno para abrir o compartilhamento ou rode imediatamente com `--dados nome=caminho.csv`. |
-| `base_inacessivel` (Kaggle) | Base restrita que exige login/aceite de regras ou Kaggle fora do ar. | Configure `~/.kaggle/kaggle.json` na sua máquina ou use `--dados nome=caminho.csv` com a base já baixada. |
+| `base_inacessivel` (Drive ou OneDrive/SharePoint) | No Google Drive o link ficou como **Restrito** (ou pasta sem `gdown`); no OneDrive/SharePoint universitário o link exige login institucional ("Somente pessoas na sua organização"). | Peça ao aluno para usar "Qualquer pessoa com o link" (ou hospedar no Kaggle/GitHub) **ou** rode imediatamente com `--dados nome=caminho.csv`. |
+| `base_inacessivel` (Kaggle) | Base privada ou competição que exige aceite de regras, ou Kaggle fora do ar. | Aceite as regras na sua conta do Kaggle e configure `KAGGLE_API_TOKEN` (ou `~/.kaggle/access_token`), ou use `--dados nome=caminho.csv` com a base já baixada. |
 | `base_inacessivel` (hash / `sha256`) | O arquivo baixado mudou em relação ao `sha256` declarado no `entrega.yaml`. | Verifique se a fonte foi atualizada ou rode com `--dados` apontando para a cópia validada. |
 | `entrega_inacessivel` | Repositório privado no GitHub, link expirado ou `.zip` corrompido/bloqueado por segurança. | Teste o link em uma aba anônima e confirme com o aluno o envio válido. |
 | `erro_dependencia` | Falta alguma biblioteca no `requirements.txt` do aluno (`ModuleNotFoundError`/`ImportError`, detectado direto pelo núcleo), versão incompatível com Python 3.11+ ou instalação estourou o prazo padrão de `300` s. | Veja o detalhe no `relatorio.html` (aba `stderr`). Se a instalação de pacotes pesados expirou por tempo, aumente `ENTREGA_TIMEOUT_PREPARO` (ou `--timeout-preparo`). |
@@ -354,6 +345,6 @@ Redes corporativas, laboratórios de universidade e alguns antivírus inspeciona
 | `Erro: ... falta a dependência 'gdown'` (sai com código `2`) | Você rodou `python -m entrega.avaliador` em um Python que enxerga a pasta do projeto, mas sem as dependências do pacote `entrega` instaladas. | Instale o pacote com `pip install -e .` ou rode com `python -m uv run --no-project --python 3.11 --with-editable . --with uv python -m entrega.avaliador lista.txt`. |
 | `Não encontrei uv no PATH` | O `uv` não está instalado neste computador (o núcleo já procura no `PATH`, ao lado do Python, via `uv.find_uv_bin()` e na pasta de scripts `--user`). | Instale o `uv` (`pip install --user uv` ou instalador oficial) ou rode com `--with uv` no `uv run`. |
 | Modo `--docker` falha ao iniciar | Docker Desktop / daemon parado ou falha na construção inicial da imagem. | Inicie o Docker e verifique `docker info`. Para avaliar sem Docker (em ambiente controlado), remova a flag `--docker`. |
-| Colab não instala o pacote `entrega` | O endereço em `INSTALAR_DE` está incorreto ou o repositório ainda não está público no GitHub. | Confirme que `INSTALAR_DE` aponta para `git+https://github.com/LuKeTempestt/entrega-facil@v0.1.1` (ou `https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip` / fork público do curso). |
+| Colab não instala o pacote `entrega` | O endereço em `INSTALAR_DE` está incorreto ou o repositório ainda não está público no GitHub. | Confirme que `INSTALAR_DE` aponta para `git+https://github.com/LuKeTempestt/entrega-facil@v0.1.2` (ou `https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip` / fork público do curso). |
 | Gráficos não aparecem no relatório | O script não salvou na pasta declarada em `saidas:` nem chamou `plt.show()`, ou sobrescreveu o backend do `matplotlib` sem checar `MPLBACKEND`. | Oriente o aluno a salvar em `resultados/` (caminho relativo) ou usar `plt.show()` no notebook. |
 | Colunas coladas ao abrir `relatorio.csv` no Google Sheets | O `relatorio.csv` usa UTF-8 com BOM, separador `;` e vírgula decimal para abrir direto no Excel em português. | No Excel pt-BR, basta abrir diretamente com clique duplo. No **Google Sheets**, use **Arquivo → Importar** e selecione separador personalizado `;`. |
