@@ -21,13 +21,13 @@ Corrija entregas sem instalar bibliotecas na mão e sem procurar a base de dados
 
 ### Opção 2 — Em 1 comando no terminal (sem precisar de Git)
 
-Não precisa de Git instalado: o comando baixa o `.zip` da versão fixa **`v0.1.0`** para avaliar toda a turma do mesmo jeito.
+Não precisa de Git instalado: o comando baixa o `.zip` da versão fixa **`v0.1.1`** para avaliar toda a turma do mesmo jeito.
 
 1. Salve os links em `lista.txt` (um por linha) ou reúna os `.zip` em uma pasta.
 2. Rode este comando (precisa apenas do [`uv`](https://docs.astral.sh/uv/)):
 
 ```bash
-uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.0.zip entrega avaliar lista.txt
+uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega avaliar lista.txt
 ```
 
 3. Ao terminar, você verá na tela:
@@ -113,7 +113,7 @@ Sem instalar Python na sua máquina? Clique em [**Abrir no Colab**](https://cola
 
 - **Segurança no `--docker` e imagens por versão:** roda em 3 fases (`baixar`, `preparar`, `rodar`), isolando até entregas maliciosas entre alunos (5 entregas em 68 s com cache quente; 87–103 s na 1ª vez). Cada versão usa a tag `entrega-avaliador:<versão>-<hash>` (~940 MB; limpe versões antigas com `docker images entrega-avaliador` e `docker image rm entrega-avaliador:<tag>`). Veja também os riscos aceitos em **[Guia do Professor](docs/guia-professor.md)**.
 
-Passo a passo completo (incluindo redes com interceptação HTTPS via `UV_SYSTEM_CERTS=1` / `ENTREGA_CA_EXTRA`) e solução de problemas: **[Guia do Professor](docs/guia-professor.md)** e **[FAQ](docs/faq.md)**.
+Passo a passo completo (incluindo redes com interceptação HTTPS via `UV_SYSTEM_CERTS=1` / `ENTREGA_CA_EXTRA`) e solução de problemas: **[Guia do Professor](docs/guia-professor.md)**, **[FAQ](docs/faq.md)** e histórico de versões em **[CHANGELOG.md](CHANGELOG.md)**.
 
 ---
 

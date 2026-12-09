@@ -22,15 +22,16 @@ jobs:
         python: ["3.11", "3.13"]
     steps:
       - name: Baixar o repositório
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Instalar uv
-        uses: astral-sh/setup-uv@v5
+        # setup-uv não publica tag de versão principal (v10): fixar a versão exata.
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
       - name: Instalar Python ${{ matrix.python }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
 

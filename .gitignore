@@ -16,3 +16,6 @@ exemplos/**/*.zip
 # Coordenação interna dos agentes (detalhes desta máquina; não publicar)
 CONSOLIDADO.md
 notas/
+
+# Lockfile gerado por execuções locais do uv (o pacote é instalado por uvx, que não usa o lock)
+uv.lock

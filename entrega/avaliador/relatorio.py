@@ -94,7 +94,7 @@ def _log(titulo: str, texto: str, aberto: bool = False) -> str:
         return f'<p class="vazio">{_e(titulo)}: nada foi impresso.</p>'
     linhas = texto.count("\n") + 1
     return (
-        f'<details class="log"{" open" if aberto else ""}><summary>{_e(titulo)} <span>{linhas} linha(s)</span></summary>'
+        f'<details class="log"{" open" if aberto else ""}><summary>{_e(titulo)} <span>{linhas} {"linha" if linhas == 1 else "linhas"}</span></summary>'
         f"<pre>{_e(texto)}</pre></details>"
     )
 
@@ -115,6 +115,28 @@ def _celula_testes(r: Registro) -> str:
     )
 
 
+def _frase_rodaram(rodaram: int, total: int) -> str:
+    """Resumo do topo com concordância de número (1 entrega, 1 de N, nenhuma)."""
+    if total == 1:
+        return "A entrega rodou até o fim." if rodaram else "A entrega não rodou até o fim."
+    if rodaram == total:
+        return f"Todas as {total} entregas rodaram."
+    if rodaram == 0:
+        return f"Nenhuma das {total} entregas rodou até o fim."
+    verbo = "rodou" if rodaram == 1 else "rodaram"
+    return f"{rodaram} de {total} entregas {verbo} até o fim."
+
+
+def _frase_testes(passou: int, total: int) -> str:
+    if total == 1:
+        return "o teste passou" if passou else "o teste não passou"
+    if passou == 0:
+        return f"nenhum dos {total} passou"
+    if passou == total:
+        return f"todos os {total} passaram"
+    return f"{passou} de {total} {'passou' if passou == 1 else 'passaram'}"
+
+
 def _detalhe(r: Registro, saida: Path) -> str:
     partes = []
     if r.mensagem and r.status != "ok":
@@ -133,7 +155,7 @@ def _detalhe(r: Registro, saida: Path) -> str:
         partes.append(f'<h3>Arquivos criados ou alterados</h3><ul class="saidas">{itens}{extra}</ul>')
     if r.testes is not None:
         t = r.testes
-        partes.append(f"<h3>Testes do professor · {t.passou} de {t.total} passaram</h3>")
+        partes.append(f"<h3>Testes do professor · {_frase_testes(t.passou, t.total)}</h3>")
         if t.falhas:
             partes.append(
                 '<ul class="falhas">'
@@ -182,11 +204,7 @@ def gerar_html(registros: list[Registro], cfg: Config, destino: Path, titulo: st
             f'<div class="corpo">{_detalhe(r, cfg.saida)}</div></details>'
         )
 
-    rodaram = cont.get("ok", 0)
-    frase = (
-        f"Todas as {total} entregas rodaram." if rodaram == total
-        else f"{rodaram} de {total} entregas rodaram até o fim."
-    )
+    frase = _frase_rodaram(cont.get("ok", 0), total)
     config = [
         f"isolamento: {'Docker (sem rede, {} CPU, {} RAM)'.format(cfg.cpus, cfg.memoria) if cfg.docker else 'venv uv por entrega'}",
         f"tempo limite: {_tempo(cfg.timeout)}",
@@ -218,15 +236,20 @@ CSS = """
   --texto:"Archivo",system-ui,"Segoe UI",Roboto,sans-serif;
 }
 *{box-sizing:border-box}
-html{color-scheme:light}
 body{margin:0;font:15px/1.5 var(--texto);color:var(--grafite);background:var(--papel);
   background-image:linear-gradient(var(--quadro) 1px,transparent 1px),linear-gradient(90deg,var(--quadro) 1px,transparent 1px);
   background-size:24px 24px;background-attachment:fixed}
 .folha{max-width:1080px;margin:0 auto;padding:40px 24px 80px}
+/* Embutido em outra página (Colab/Jupyter, inclusive tema escuro): o body é do anfitrião e pode
+   impor cor clara. A folha define fundo, cor e esquema próprios, e nada herda cor de fora. */
+.folha{color-scheme:light;color:var(--grafite);background-color:var(--papel);text-align:left;
+  background-image:linear-gradient(var(--quadro) 1px,transparent 1px),linear-gradient(90deg,var(--quadro) 1px,transparent 1px);
+  background-size:24px 24px;background-attachment:fixed}
+.folha :is(h1,h2,h3,dt,dd,li,summary,code,b,small,pre){color:inherit}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 header.topo{background:#fff;border:1px solid var(--quadro);border-radius:var(--raio);padding:28px 32px 24px;box-shadow:0 1px 0 var(--quadro)}
 .rubrica{font:600 12px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--tinta);margin:0 0 14px}
-h1{text-wrap:balance;font-family:var(--texto);font-stretch:112%;font-weight:800;font-size:clamp(26px,4vw,40px);line-height:1.05;margin:0 0 8px;letter-spacing:-.01em}
+h1{color:var(--grafite);text-wrap:balance;font-family:var(--texto);font-stretch:112%;font-weight:800;font-size:clamp(26px,4vw,40px);line-height:1.05;margin:0 0 8px;letter-spacing:-.01em}
 .frase{font-size:18px;margin:0 0 18px;color:var(--grafite)}
 .config{display:flex;flex-wrap:wrap;gap:6px 18px;list-style:none;margin:0;padding:0;font:13px var(--mono);color:var(--cinza)}
 /* diário: uma marca por aluno, na ordem da lista */
@@ -245,7 +268,9 @@ h1{text-wrap:balance;font-family:var(--texto);font-stretch:112%;font-weight:800;
 .filtro:focus-visible,.busca:focus-visible,summary:focus-visible{outline:2px solid var(--tinta);outline-offset:2px}
 .ponto{width:16px;height:16px;border-radius:4px;background:var(--c);color:#fff;display:inline-grid;place-items:center;font:700 10px/1 var(--texto);font-style:normal}
 .filtro[aria-pressed=true] .ponto{box-shadow:0 0 0 2px #fff}
-.busca{margin-left:auto;font:14px var(--texto);padding:7px 12px;border:1px solid var(--quadro);border-radius:8px;min-width:220px;background:#fff}
+.busca{margin-left:auto;font:14px var(--texto);padding:7px 12px;border:1px solid #8A93A3;border-radius:8px;min-width:220px;background:#fff;color:var(--grafite)}
+.busca::placeholder{color:var(--cinza);opacity:1}
+.folha .fig--link{color:var(--tinta)}
 .tabela{background:#fff;border:1px solid var(--quadro);border-radius:var(--raio);overflow:hidden}
 .cab,.linha>summary{display:grid;grid-template-columns:minmax(0,2.2fr) 1.3fr .8fr 1.1fr .6fr 24px;gap:12px;align-items:center;padding:12px 18px}
 .cab{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--cinza);border-bottom:1px solid var(--quadro);background:#FAFBFD}
@@ -270,10 +295,10 @@ h1{text-wrap:balance;font-family:var(--texto);font-stretch:112%;font-weight:800;
 .testes--ruim{color:var(--exec)}
 .mudo{color:var(--cinza)}
 .corpo{padding:6px 18px 22px 18px;border-top:1px dashed var(--quadro)}
-.diagnostico{margin:14px 0;padding:10px 14px;border-left:4px solid var(--exec);background:#FBF1F0;font:13px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.diagnostico{color:var(--grafite);margin:14px 0;padding:10px 14px;border-left:4px solid var(--exec);background:#FBF1F0;font:13px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .meta{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:14px 0;font-size:14px}
 .meta dt{color:var(--cinza)}.meta dd{margin:0;overflow-wrap:anywhere}
-h3{font-size:13px;font-weight:700;margin:20px 0 8px;letter-spacing:.01em}
+h3{color:var(--grafite);font-size:13px;font-weight:700;margin:20px 0 8px;letter-spacing:.01em}
 .figs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .fig{margin:0;background:#fff;border:1px solid var(--quadro);border-radius:8px;padding:8px}
 .fig img{width:100%;height:auto;display:block;border-radius:4px}

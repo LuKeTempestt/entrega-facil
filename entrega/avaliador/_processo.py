@@ -101,9 +101,20 @@ def executar(
 
 
 def comando_uv() -> list[str]:
-    """`uv` do PATH ou, se não houver, o módulo `uv` do Python atual."""
-    exe = shutil.which("uv")
-    return [exe] if exe else [sys.executable, "-m", "uv"]
+    """Executável do uv.
+
+    1. variável `UV`: o `uv run` e o `uvx` a exportam com o caminho do próprio
+       binário, mesmo quando o uv não está no PATH (ex.: lançador que instalou
+       o uv numa pasta própria);
+    2. o localizador do núcleo (`entrega.ambiente._localizar_uv`: PATH, ao lado
+       do Python, módulo `uv`, scripts do usuário), que erra com mensagem em pt-BR.
+    """
+    exe = os.environ.get("UV")
+    if exe and Path(exe).is_file():
+        return [exe]
+    from entrega.ambiente import _localizar_uv
+
+    return [_localizar_uv()]
 
 
 def remover(caminho: Path) -> None:

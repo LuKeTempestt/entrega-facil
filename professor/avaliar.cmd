@@ -5,12 +5,12 @@ rem   avaliar.cmd pasta_com_zips --docker --testes testes\
 rem Todas as opcoes: avaliar.cmd --help
 rem Se o uv nao existir, instala pelo instalador oficial (https://astral.sh/uv).
 rem Variaveis opcionais:
-rem   ENTREGA_ORIGEM  de onde instalar o pacote (padrao: zip da versao v0.1.0 no GitHub, sem precisar de Git;
+rem   ENTREGA_ORIGEM  de onde instalar o pacote (padrao: zip da versao v0.1.1 no GitHub, sem precisar de Git;
 rem                   aceita outra tag, .../archive/refs/heads/main.zip, pasta local ou git+https:// se tiver Git)
 rem   UV_SYSTEM_CERTS 1 (padrao) usa as CAs do Windows (redes/antivirus que
 rem                   interceptam HTTPS)
 setlocal
-if not defined ENTREGA_ORIGEM set "ENTREGA_ORIGEM=https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.0.zip"
+if not defined ENTREGA_ORIGEM set "ENTREGA_ORIGEM=https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip"
 if not defined UV_SYSTEM_CERTS set "UV_SYSTEM_CERTS=1"
 
 where uvx >nul 2>nul

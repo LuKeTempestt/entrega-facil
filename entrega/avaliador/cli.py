@@ -13,6 +13,8 @@ import os
 import sys
 from pathlib import Path
 
+from entrega.erros import ErroEntrega
+
 AJUDA = "Roda muitas entregas de alunos em isolamento e gera relatório HTML + CSV."
 EXEMPLOS = """exemplos:
   entrega avaliar links.txt
@@ -86,7 +88,7 @@ def executar_cli(args: argparse.Namespace) -> int:
                  manter_ambientes=args.manter_ambientes)
     try:
         registros = avaliar_lista(args.lista, cfg)
-    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+    except (FileNotFoundError, ValueError, RuntimeError, ErroEntrega) as exc:
         print(f"Erro: {exc}", file=sys.stderr)
         return 2
     titulo = args.titulo or _titulo(cfg)

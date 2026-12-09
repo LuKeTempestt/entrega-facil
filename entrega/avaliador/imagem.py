@@ -1,7 +1,7 @@
 """Imagem Docker do modo `--docker`, construída a partir do pacote INSTALADO.
 
 Funciona igual para quem clonou o repositório e para quem instalou com
-`uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.0.zip entrega ...`
+`uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega ...`
 (ou git+https://..., pasta local):
 
 1. o Dockerfile é dado do pacote (entrega/avaliador/docker/Dockerfile);
@@ -66,16 +66,32 @@ def _arquivos_do_pacote(dist: Distribution) -> list:
     return [f for f in (dist.files or []) if PurePosixPath(str(f).replace("\\", "/")).parts[:1] == ("entrega",)]
 
 
+_SUFIXOS_TEXTO = {".py", ".pyi", ".txt", ".md", ".toml", ".yaml", ".yml", ".json", ".cfg", ".ini",
+                  ".html", ".css", ".js", ".csv", ".sh", ".cmd", ".bat", ".ps1", ".typed", ".crt", ".pem"}
+
+
+def _bytes_para_hash(arq: Path) -> bytes:
+    """Bytes do arquivo; em texto, CRLF vira LF.
+
+    Assim o checkout no Windows (core.autocrlf=true) e o zip da tag geram a
+    mesma impressão digital, logo a mesma tag. Binários entram crus.
+    """
+    dados = arq.read_bytes()
+    if arq.suffix.lower() in _SUFIXOS_TEXTO or arq.name == "Dockerfile":
+        dados = dados.replace(b"\r\n", b"\n")
+    return dados
+
+
 def impressao_digital(certs: Path | None = None) -> str:
     """Hash dos arquivos do pacote em uso (código + Dockerfile) e das CAs exportadas."""
     h = hashlib.sha256()
     if certs is not None and (certs / "sistema.crt").is_file():
-        h.update((certs / "sistema.crt").read_bytes())
+        h.update(_bytes_para_hash(certs / "sistema.crt"))
     raiz = pasta_pacote()
     for arq in sorted(raiz.rglob("*")):
         if arq.is_file() and "__pycache__" not in arq.parts and arq.suffix != ".pyc":
             h.update(arq.relative_to(raiz).as_posix().encode())
-            h.update(arq.read_bytes())
+            h.update(_bytes_para_hash(arq))
     dist = _distribuicao()
     h.update((dist.version if dist else "fonte").encode())
     return h.hexdigest()[:16]

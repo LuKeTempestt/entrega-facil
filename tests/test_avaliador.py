@@ -137,6 +137,49 @@ def test_ler_lista_txt(tmp_path):
     assert itens[0].origem == "C:\\entregas\\ana"
 
 
+@pytest.mark.parametrize(
+    ("sufixo", "ident"),
+    [
+        ("", "LuKeTempestt/entrega-facil"),
+        (
+            "/tree/v0.1.0/exemplos/ai-social-media",
+            "LuKeTempestt/entrega-facil/exemplos/ai-social-media",
+        ),
+        (
+            "/blob/main/exemplos/outra/entrega.yaml?plain=1#L1",
+            "LuKeTempestt/entrega-facil/exemplos/outra/entrega.yaml",
+        ),
+    ],
+)
+def test_ler_lista_ident_github_sem_ref(tmp_path, sufixo, ident):
+    from entrega.avaliador.coleta import ItemLista, ler_lista
+
+    origem = f"https://github.com/LuKeTempestt/entrega-facil{sufixo}"
+    lista = tmp_path / "lista.txt"
+    lista.write_text(f"{origem}\n", encoding="utf-8")
+
+    assert ler_lista(lista) == [ItemLista(ident, origem)]
+
+
+def test_anonimizar_preserva_ident_github_e_oculta_pasta_local(tmp_path):
+    from entrega.avaliador.avaliar import Config, Registro
+    from entrega.avaliador.coleta import ler_lista
+    from entrega.avaliador.privacidade import anonimizar
+
+    origem = "https://github.com/LuKeTempestt/entrega-facil/tree/v0.1.0/exemplos/ai-social-media"
+    lista = tmp_path / "lista.txt"
+    lista.write_text(f"{origem}\n", encoding="utf-8")
+    (item,) = ler_lista(lista)
+    cfg = Config(saida=tmp_path / "relatorio")
+    codigo = cfg.saida / "_trabalho" / "exemplo" / "codigo"
+    registro = Registro(ident=item.ident, origem=item.origem, slug="exemplo", stdout=str(codigo))
+    (limpo,) = anonimizar([registro], cfg)
+
+    assert limpo.ident == "LuKeTempestt/entrega-facil/exemplos/ai-social-media"
+    assert limpo.origem == origem
+    assert limpo.stdout == "<entrega>"
+
+
 def test_ler_lista_csv_com_cabecalho(tmp_path):
     from entrega.avaliador.coleta import ler_lista
     arq = tmp_path / "turma.csv"

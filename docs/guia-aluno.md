@@ -11,10 +11,10 @@ Este guia explica como preparar, conferir e entregar sua atividade de programaç
 - Pacote `entrega` instalado no seu ambiente (não precisa de Git):
 
 ```bash
-pip install https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.0.zip
+pip install https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip
 ```
 
-*(Ou rode sem instalar nada usando `uvx`: `uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.0.zip entrega --help`. Para a versão mais recente sem Git, troque para `.../archive/refs/heads/main.zip`; para quem tem Git, vale `git+https://github.com/LuKeTempestt/entrega-facil`; se você clonou o repositório localmente, use `pip install -e .`.)*
+*(Ou rode sem instalar nada usando `uvx`: `uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega --help`. Para a versão mais recente sem Git, troque para `.../archive/refs/heads/main.zip`; para quem tem Git, vale `git+https://github.com/LuKeTempestt/entrega-facil`; se você clonou o repositório localmente, use `pip install -e .`.)*
 
 ---
 

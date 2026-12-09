@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import sys
 from importlib.metadata import version
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -252,5 +253,15 @@ def avaliar(ctx: typer.Context) -> None:
     raise typer.Exit(codigo)
 
 
+def _saida_utf8() -> None:
+    """Acentos em UTF-8 também quando a saída vai para arquivo ou pipe no Windows (cp1252)."""
+    for fluxo in (sys.stdout, sys.stderr):
+        try:
+            fluxo.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main() -> None:
+    _saida_utf8()
     app()

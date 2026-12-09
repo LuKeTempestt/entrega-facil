@@ -92,7 +92,7 @@ Em 90% dos casos o aluno esqueceu o arquivo como **Restrito** em vez de **"Qualq
 ### 11. Posso avaliar entregas sem instalar nada (ou sem ter Git) no meu computador?
 
 - **Zero instalação (no navegador):** abra [`modelos/colab/abrir_entrega.ipynb`](../modelos/colab/abrir_entrega.ipynb) diretamente no [**Google Colab**](https://colab.research.google.com/github/LuKeTempestt/entrega-facil/blob/main/modelos/colab/abrir_entrega.ipynb) ou abra o projeto em **GitHub Codespaces** usando [`.devcontainer/devcontainer.json`](../.devcontainer/devcontainer.json).
-- **No seu computador sem Git:** rode `uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.0.zip entrega avaliar lista.txt` (ou use os lançadores [`professor/avaliar.cmd`](../professor/avaliar.cmd) / [`professor/avaliar.sh`](../professor/avaliar.sh)). Isso fixa toda a turma na versão `v0.1.0` sem precisar de Git. Para a versão mais recente sem Git, troque para `.../archive/refs/heads/main.zip`; para quem já tem Git instalado, também funciona `git+https://github.com/LuKeTempestt/entrega-facil`.
+- **No seu computador sem Git:** rode `uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega avaliar lista.txt` (ou use os lançadores [`professor/avaliar.cmd`](../professor/avaliar.cmd) / [`professor/avaliar.sh`](../professor/avaliar.sh)). Isso fixa toda a turma na versão `v0.1.1` sem precisar de Git. Para a versão mais recente sem Git, troque para `.../archive/refs/heads/main.zip`; para quem já tem Git instalado, também funciona `git+https://github.com/LuKeTempestt/entrega-facil`.
 
 ### 12. A rede da universidade intercepta HTTPS e o `uv` ou Docker dá erro de certificado (`UnknownIssuer`). Como resolvo?
 

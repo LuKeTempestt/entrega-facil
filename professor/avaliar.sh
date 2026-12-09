@@ -5,13 +5,13 @@
 # Todas as opções: ./avaliar.sh --help
 # Se o uv não existir, instala pelo instalador oficial (https://astral.sh/uv).
 # Variáveis opcionais:
-#   ENTREGA_ORIGEM   de onde instalar o pacote (padrão: zip da versão v0.1.0 no GitHub, sem precisar de Git;
+#   ENTREGA_ORIGEM   de onde instalar o pacote (padrão: zip da versão v0.1.1 no GitHub, sem precisar de Git;
 #                    aceita outra tag, .../archive/refs/heads/main.zip, pasta local ou git+https:// se tiver Git)
 #   UV_SYSTEM_CERTS  1 (padrão) usa as CAs do sistema (redes/antivírus que
 #                    interceptam HTTPS)
 set -eu
 
-ORIGEM="${ENTREGA_ORIGEM:-https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.0.zip}"
+ORIGEM="${ENTREGA_ORIGEM:-https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip}"
 UV_SYSTEM_CERTS="${UV_SYSTEM_CERTS:-1}"
 export UV_SYSTEM_CERTS
 

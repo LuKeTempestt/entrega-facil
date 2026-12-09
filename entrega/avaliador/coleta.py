@@ -36,9 +36,16 @@ class ItemLista:
 
 def _rotulo(origem: str) -> str:
     o = origem.rstrip("/")
-    m = re.match(r"https?://github\.com/([^/]+)/([^/#?]+)", o)
-    if m:
-        return f"{m.group(1)}/{m.group(2).removesuffix('.git')}"
+    github = re.match(
+        r"https?://(?:www\.)?github\.com/([^/#?]+)/([^/#?]+)"
+        r"(?:/(?:tree|blob)/[^/#?]+/([^?#]+))?",
+        o,
+        re.IGNORECASE,
+    )
+    if github:
+        dono, repo, caminho = github.groups()
+        raiz = f"{dono}/{repo.removesuffix('.git')}"
+        return f"{raiz}/{caminho.rstrip('/')}" if caminho else raiz
     m = re.search(r"(?:/d/|/folders/|[?&]id=)([\w-]+)", o)
     if "drive.google.com" in o and m:
         return f"drive-{m.group(1)[:10]}"

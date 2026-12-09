@@ -11,7 +11,7 @@ PASTA_DE_TESTES = ""  #@param {type:"string"}
 TROCAR_BASE = ""  #@param {type:"string"}
 TEMPO_LIMITE_SEGUNDOS = 600  #@param {type:"integer"}
 #@markdown De onde instalar o pacote `entrega` (não mude, a não ser que o curso use outro endereço).
-INSTALAR_DE = "git+https://github.com/LuKeTempestt/entrega-facil@v0.1.0"  #@param {type:"string"}
+INSTALAR_DE = "git+https://github.com/LuKeTempestt/entrega-facil@v0.1.1"  #@param {type:"string"}
 
 import os, re, subprocess, sys
 from pathlib import Path

@@ -17,14 +17,14 @@ Este guia explica como corrigir uma entrega ou uma turma inteira sem instalar bi
 
 ### Em 1 comando no seu computador (usando `uvx`, sem Git)
 
-Não precisa de Git instalado: o comando usa o `.zip` da versão fixa **`v0.1.0`** para avaliar toda a turma com a mesma versão.
+Não precisa de Git instalado: o comando usa o `.zip` da versão fixa **`v0.1.1`** para avaliar toda a turma com a mesma versão.
 
 1. Salve os links das entregas em um arquivo `lista.txt` (um link por linha) — ou coloque todos os `.zip` baixados do Moodle/Classroom em uma pasta `entregas/`.
 2. Abra o terminal na pasta onde está `lista.txt`.
 3. Rode exatamente este comando:
 
 ```bash
-uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.0.zip entrega avaliar lista.txt
+uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega avaliar lista.txt
 ```
 
 4. O que você deve ver na tela ao terminar:
@@ -65,9 +65,9 @@ Para rodar localmente no seu computador:
 - Python **3.11 ou superior**.
 - [`uv`](https://docs.astral.sh/uv/) instalado (por exemplo, `pip install --user uv`; o núcleo encontra o `uv` automaticamente mesmo fora do `PATH`, procurando no `PATH`, ao lado do Python, via `uv.find_uv_bin()` e na pasta de scripts de usuário).
 - **Jeito mais rápido (1 comando, sem Git e sem instalar nada no seu Python):**
-  `uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.0.zip entrega avaliar lista.txt`
+  `uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip entrega avaliar lista.txt`
   *(Versão mais recente sem Git: `.../archive/refs/heads/main.zip`; para quem tem Git: `uvx --from git+https://github.com/LuKeTempestt/entrega-facil entrega avaliar lista.txt`.)*
-- **Ou instalando o pacote `entrega`:** `pip install https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.0.zip` (para quem tem Git: `pip install git+https://github.com/LuKeTempestt/entrega-facil`; no repositório clonado localmente: `pip install -e .` ou `python -m uv run --no-project --python 3.11 --with-editable . --with uv python -m entrega.avaliador ...`).
+- **Ou instalando o pacote `entrega`:** `pip install https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip` (para quem tem Git: `pip install git+https://github.com/LuKeTempestt/entrega-facil`; no repositório clonado localmente: `pip install -e .` ou `python -m uv run --no-project --python 3.11 --with-editable . --with uv python -m entrega.avaliador ...`).
 - Opcional (recomendado para turmas reais): **Docker** para isolar código não confiável dos alunos.
 
 > Se preferir **não instalar nada localmente**, vá direto para a opção **3A (Google Colab)** ou **3C (Devcontainer / GitHub Codespaces)**.
@@ -226,7 +226,7 @@ Use o notebook pronto [`modelos/colab/abrir_entrega.ipynb`](../modelos/colab/abr
    - **`PASTA_DE_TESTES`** *(opcional)*: caminho da pasta de testes `pytest` (ex.: `/content/drive/MyDrive/testes_atv2`; só monte seu Google Drive se precisar ler testes de lá).
    - **`TROCAR_BASE`** *(opcional)*: substitui a base no formato `nome=link_ou_caminho`.
    - **`TEMPO_LIMITE_SEGUNDOS`**: limite em segundos por entrega (padrão `600`).
-   - **`INSTALAR_DE`**: endereço de onde o Colab instala o pacote `entrega` (padrão no notebook: `git+https://github.com/LuKeTempestt/entrega-facil@v0.1.0`, versão fixa `v0.1.0`; também aceita `https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.0.zip` ou `.../archive/refs/heads/main.zip` para a versão mais recente).
+   - **`INSTALAR_DE`**: endereço de onde o Colab instala o pacote `entrega` (padrão no notebook: `git+https://github.com/LuKeTempestt/entrega-facil@v0.1.1`, versão fixa `v0.1.1`; também aceita `https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip` ou `.../archive/refs/heads/main.zip` para a versão mais recente).
 3. Clique em **▶** para executar a célula. Ela instala `uv` e `entrega` (cerca de 1 minuto na primeira vez da sessão), executa `python -m entrega.avaliador`, exibe o `relatorio.html` dentro do próprio Colab e salva `relatorio.html` e `relatorio.csv` em `/content/avaliacao/relatorio/`.
 
 > **Segurança no Colab:** o código do aluno roda na máquina descartável do Colab. Evite montar o seu Google Drive pessoal se não precisar de testes armazenados nele.
@@ -256,7 +256,7 @@ docker image rm entrega-avaliador:<tag>
 #### Riscos aceitos (o que vale saber antes de usar)
 
 - **Lançadores (`professor/avaliar.cmd` e `professor/avaliar.sh`):** se o `uv` não estiver instalado, eles usam os instaladores oficiais do `uv` (`irm ... | iex` no Windows e `curl ... | sh` no Linux/macOS) **sem verificação de checksum**. Se preferir, instale o `uv` manualmente antes de rodar o lançador.
-- **Tags no GitHub:** a tag `v0.1.0` fixa a versão para a turma, mas uma tag do GitHub pode ser movida pelo dono do repositório.
+- **Tags no GitHub:** a tag `v0.1.1` fixa a versão para a turma, mas uma tag do GitHub pode ser movida pelo dono do repositório.
 - **Arquiteturas ainda não testadas:** o fluxo ainda **não foi testado em `arm64` / macOS** (validado em Windows x64 e Linux Debian bookworm).
 
 #### Opção 3C — Devcontainer / GitHub Codespaces
@@ -354,6 +354,6 @@ Redes corporativas, laboratórios de universidade e alguns antivírus inspeciona
 | `Erro: ... falta a dependência 'gdown'` (sai com código `2`) | Você rodou `python -m entrega.avaliador` em um Python que enxerga a pasta do projeto, mas sem as dependências do pacote `entrega` instaladas. | Instale o pacote com `pip install -e .` ou rode com `python -m uv run --no-project --python 3.11 --with-editable . --with uv python -m entrega.avaliador lista.txt`. |
 | `Não encontrei uv no PATH` | O `uv` não está instalado neste computador (o núcleo já procura no `PATH`, ao lado do Python, via `uv.find_uv_bin()` e na pasta de scripts `--user`). | Instale o `uv` (`pip install --user uv` ou instalador oficial) ou rode com `--with uv` no `uv run`. |
 | Modo `--docker` falha ao iniciar | Docker Desktop / daemon parado ou falha na construção inicial da imagem. | Inicie o Docker e verifique `docker info`. Para avaliar sem Docker (em ambiente controlado), remova a flag `--docker`. |
-| Colab não instala o pacote `entrega` | O endereço em `INSTALAR_DE` está incorreto ou o repositório ainda não está público no GitHub. | Confirme que `INSTALAR_DE` aponta para `git+https://github.com/LuKeTempestt/entrega-facil@v0.1.0` (ou `https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.0.zip` / fork público do curso). |
+| Colab não instala o pacote `entrega` | O endereço em `INSTALAR_DE` está incorreto ou o repositório ainda não está público no GitHub. | Confirme que `INSTALAR_DE` aponta para `git+https://github.com/LuKeTempestt/entrega-facil@v0.1.1` (ou `https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.1.zip` / fork público do curso). |
 | Gráficos não aparecem no relatório | O script não salvou na pasta declarada em `saidas:` nem chamou `plt.show()`, ou sobrescreveu o backend do `matplotlib` sem checar `MPLBACKEND`. | Oriente o aluno a salvar em `resultados/` (caminho relativo) ou usar `plt.show()` no notebook. |
 | Colunas coladas ao abrir `relatorio.csv` no Google Sheets | O `relatorio.csv` usa UTF-8 com BOM, separador `;` e vírgula decimal para abrir direto no Excel em português. | No Excel pt-BR, basta abrir diretamente com clique duplo. No **Google Sheets**, use **Arquivo → Importar** e selecione separador personalizado `;`. |
