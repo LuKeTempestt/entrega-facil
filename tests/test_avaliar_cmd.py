@@ -61,7 +61,10 @@ def test_zip_real_com_exclamacao_e_avaliado(tmp_path):
 
 def test_caminho_colado_com_aspas_e_exclamacao(tmp_path):
     """Sem argumento, o .cmd pergunta o caminho; "Copiar como caminho" do Explorador traz aspas."""
-    colado = f'"{tmp_path}\\Relatório final! (1).zip"\r\n\r\n'.encode("cp850")
+    # Sem acento de propósito: pela entrada redirecionada o cmd lê na página de código da máquina
+    # (no runner do GitHub não é cp850; o console real lê Unicode). Acentos no nome já são
+    # cobertos pelos testes que passam o nome como argumento.
+    colado = f'"{tmp_path}\\Relatorio final! (1).zip"\r\n\r\n'.encode("ascii")
     rc, saida, erro = _rodar(tmp_path, f'cmd.exe /d /s /c ""{CMD}""', entrada=colado, sem_pausa=False)
     assert rc == 2
-    assert f"Arquivo ou pasta não encontrado: {tmp_path}\\Relatório final! (1).zip" in erro, erro[-600:]
+    assert f"Arquivo ou pasta não encontrado: {tmp_path}\\Relatorio final! (1).zip" in erro, erro[-600:]
