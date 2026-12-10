@@ -1,4 +1,4 @@
-"""Orquestra a avaliação em lote: obter código → preparar → rodar → testes → relatório."""
+"""Avalia UMA entrega: obter código → preparar → rodar → testes → relatório."""
 
 from __future__ import annotations
 
@@ -8,17 +8,15 @@ import os
 import re
 import shutil
 import sys
-import threading
 import time
 import traceback
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import executor
 from ._processo import executar, remover, resumir_erro
-from .coleta import EntregaInacessivel, ItemLista, ler_lista, obter
+from .coleta import Entrega, EntregaInacessivel, obter
 from .imagem import construir_imagem, imagem_docker
 from .testes import ResultadoTestes, ler_junit, rodar_testes
 
@@ -43,9 +41,7 @@ class Config:
     docker: bool = False
     cpus: str = "1"
     memoria: str = "2g"
-    paralelo: int = 1
     dados: dict[str, str] = field(default_factory=dict)
-    manter_ambientes: bool = False
 
 
 @dataclass
@@ -57,6 +53,7 @@ class Registro:
     mensagem: str = ""
     aluno: str = ""
     matricula: str = ""
+    atividade: str = ""  # do entrega.yaml DESTA entrega: título do relatório
     duracao_s: float = 0.0  # execução do código do aluno
     preparo_s: float = 0.0  # obter código + ambiente + dados
     stdout: str = ""
@@ -65,24 +62,24 @@ class Registro:
     saidas: list[str] = field(default_factory=list)  # relativos à raiz da entrega
     testes: ResultadoTestes | None = None
     isolamento: str = "uv"
+    # Preenchido quando a entrega veio sem entrega.yaml e rodou pela regra do "óbvio".
+    # Campo próprio: refinar_status limpa a mensagem no ok.
+    sem_manifesto: str = ""
+    # Código como o aluno entregou (lido antes de rodar), para o professor corrigir no relatório.
+    codigo: list[tuple[str, str]] = field(default_factory=list)  # (caminho relativo, texto)
 
     @property
     def status_rotulo(self) -> str:
         return STATUS_ROTULO.get(self.status, self.status)
 
 
-def _slug(texto: str, usados: set[str]) -> str:
-    base = re.sub(r"[^A-Za-z0-9._-]+", "-", texto).strip("-.").lower()[:48] or "entrega"
-    slug, n = base, 2
-    while slug in usados:
-        slug, n = f"{base}-{n}", n + 1
-    usados.add(slug)
-    return slug
+def _slug(texto: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", texto).strip("-.").lower()[:48] or "entrega"
 
 
 def _manifesto_basico(pasta: Path) -> dict:
-    arq = next((p for p in (pasta / "entrega.yaml", pasta / "entrega.yml") if p.exists()), None)
-    if not arq:
+    arq = pasta / "entrega.yaml"  # o núcleo (manifesto.py) só lê este nome
+    if not arq.exists():
         return {}
     try:
         import yaml
@@ -90,6 +87,192 @@ def _manifesto_basico(pasta: Path) -> dict:
         return yaml.safe_load(arq.read_text(encoding="utf-8")) or {}
     except Exception:  # noqa: BLE001
         return {}
+
+
+# --------------------------------------------------------------------------- entrega sem entrega.yaml
+
+# Mesmo padrão do `entrega init` (entrega/cli.py) e do Python-base da imagem Docker
+# (entrega/avaliador/docker/Dockerfile:11), que assim não baixa outro Python.
+PYTHON_SEM_MANIFESTO = "3.11"
+# dados.carregar/dados.caminho exigem o manifesto: basta ver se o código importa o pacote entrega.
+_IMPORTA_ENTREGA = re.compile(r"^[ \t]*(?:import[ \t]+entrega\b|from[ \t]+entrega(?:\.|[ \t]))", re.MULTILINE)
+_PASTAS_IGNORADAS = {"__MACOSX", "__pycache__"}
+_EXT_CODIGO = {".py", ".ipynb"}
+# Orçamento de leitura da triagem (no host, antes de qualquer isolamento). Notebooks
+# carregam figuras nas saídas, por isso têm folga maior.
+_LIMITE_LEITURA = {".py": 2 * 1024 * 1024, ".ipynb": 20 * 1024 * 1024}
+
+
+AVISO_YML = " Há um entrega.yml: renomeie para entrega.yaml."
+
+
+class SemManifesto(Exception):
+    """Entrega sem entrega.yaml que não dá para rodar sozinha."""
+
+
+def _ignorado(p: Path, raiz: Path) -> bool:
+    return any(parte.startswith(".") or parte in _PASTAS_IGNORADAS for parte in p.relative_to(raiz).parts)
+
+
+def _e_codigo(p: Path) -> bool:
+    """Mesma regra na seleção da entrada e na varredura: .py/.ipynb em qualquer caixa, arquivo comum."""
+    return p.suffix.lower() in _EXT_CODIGO and p.is_file() and not p.is_symlink()
+
+
+def _texto_de_codigo(p: Path) -> str:
+    """Só o código: o .py inteiro ou as células de código do .ipynb (até o limite de leitura)."""
+    limite = _LIMITE_LEITURA[p.suffix.lower()]
+    with open(p, "rb") as f:
+        bruto = f.read(limite + 1)
+    if len(bruto) > limite:
+        raise SemManifesto(f"{p.name} passa de {limite // (1024 * 1024)} MB")
+    texto = bruto.decode("utf-8", errors="replace")
+    if p.suffix.lower() != ".ipynb":
+        return texto
+    try:
+        celulas = json.loads(texto).get("cells", [])
+    except (ValueError, AttributeError):
+        return ""  # notebook inválido: o executor mostra o erro de verdade
+    partes = []
+    for c in celulas if isinstance(celulas, list) else []:
+        if isinstance(c, dict) and c.get("cell_type") == "code":
+            fonte = c.get("source", "")
+            partes.append("".join(map(str, fonte)) if isinstance(fonte, list) else str(fonte))
+    return "\n".join(partes)
+
+
+LIMITE_CODIGO = 200 * 1024  # por arquivo, no relatório
+MAX_ARQUIVOS_CODIGO = 30
+_PASTAS_DE_AMBIENTE = {"venv", "env", "site-packages"}  # bibliotecas, não código do aluno
+
+
+def _trecho_de_codigo(p: Path) -> str:
+    try:
+        tamanho = p.stat().st_size
+        if p.suffix.lower() == ".ipynb":
+            bruto = _texto_de_codigo(p).encode("utf-8")
+        else:
+            with open(p, "rb") as f:
+                bruto = f.read(LIMITE_CODIGO + 1)
+    except (OSError, SemManifesto) as exc:
+        return f"(não consegui ler este arquivo: {exc})"
+    texto = bruto[:LIMITE_CODIGO].decode("utf-8", errors="replace").replace("\r\n", "\n")
+    if len(bruto) > LIMITE_CODIGO:
+        texto += f"\n\n… [cortado: o arquivo tem {tamanho // 1024} KB; aqui só os primeiros {LIMITE_CODIGO // 1024} KB]"
+    return texto
+
+
+def ler_codigo(raiz: Path, entrada: str) -> list[tuple[str, str]]:
+    """A entrada (.py ou células de código do .ipynb) primeiro, depois os demais .py da entrega."""
+    try:
+        outros = sorted(
+            (p for p in raiz.rglob("*.[pP][yY]") if _e_codigo(p) and not _ignorado(p, raiz)
+             and not _PASTAS_DE_AMBIENTE.intersection(p.relative_to(raiz).parts)),
+            key=lambda p: p.relative_to(raiz).as_posix().lower(),
+        )
+    except OSError:
+        outros = []
+    alvo = raiz / entrada if entrada else None
+    if alvo is not None and not alvo.resolve().is_relative_to(raiz.resolve()):
+        alvo = None  # entrada fora da entrega: o manifesto já reprova; aqui só não mostra
+    arquivos = ([alvo] if alvo is not None and _e_codigo(alvo) else []) + [p for p in outros if p != alvo]
+    lidos = [(p.relative_to(raiz).as_posix(), _trecho_de_codigo(p)) for p in arquivos[:MAX_ARQUIVOS_CODIGO]]
+    if len(arquivos) > MAX_ARQUIVOS_CODIGO:
+        lidos.append(("", f"… e mais {len(arquivos) - MAX_ARQUIVOS_CODIGO} arquivos .py não mostrados."))
+    return lidos
+
+
+def _criar_exclusivo(arquivo: Path, texto: str) -> None:
+    """Cria sem sobrescrever nada (nem seguir symlink quebrado): modo "x" falha se o nome existe."""
+    with open(arquivo, "x", encoding="utf-8", newline="\n") as f:
+        f.write(texto)
+
+
+def _motivo_sem_manifesto(codigo: Path) -> tuple[str, str]:
+    """Devolve (entrada, "") se a entrega for óbvia, senão ("", condição que falhou)."""
+    from entrega.erros import ErroManifesto
+    from entrega.manifesto import caminho_interno, caminho_relativo
+
+    entradas = sorted(p.name for p in codigo.iterdir() if _e_codigo(p) and not _ignorado(p, codigo))
+    if len(entradas) != 1:
+        if not entradas:
+            return "", "nenhum arquivo .py ou .ipynb na raiz"
+        return "", f"{len(entradas)} arquivos .py/.ipynb na raiz ({', '.join(entradas)})"
+    entrada = entradas[0]
+    try:
+        # O manifesto tira espaços das pontas e trata "\" como separador: o nome precisa voltar igual.
+        if entrada != entrada.strip() or caminho_relativo(entrada) != entrada:
+            raise ErroManifesto(entrada)
+        caminho_interno(codigo, entrada)
+    except ErroManifesto:
+        return "", f"o nome {entrada!r} não serve como entrada; peça para renomear o arquivo"
+    for nome in ("pyproject.toml", "environment.yml", "environment.yaml"):
+        if (codigo / nome).exists():
+            return "", f"tem {nome}"
+    requisitos = codigo / "requirements.txt"
+    if requisitos.is_symlink() or (requisitos.exists() and not requisitos.is_file()):
+        return "", "requirements.txt não é um arquivo comum"
+    for p in sorted(codigo.rglob("*")):
+        if not _ignorado(p, codigo) and _e_codigo(p):
+            try:
+                texto = _texto_de_codigo(p)
+            except SemManifesto as exc:
+                return "", str(exc)
+            if _IMPORTA_ENTREGA.search(texto):
+                local = p.relative_to(codigo).as_posix()
+                return "", f"o código importa o pacote entrega ({local}), que exige o entrega.yaml"
+    return entrada, ""
+
+
+def preparar_sem_manifesto(codigo: Path) -> str:
+    """Grava um entrega.yaml mínimo SÓ na cópia temporária, se a entrada for óbvia.
+
+    Óbvio = exatamente 1 .py/.ipynb na raiz, sem pyproject.toml/environment.yml e
+    sem importar o pacote entrega (dados.carregar/dados.caminho exigem o manifesto).
+    Devolve a marca para o relatório; senão levanta SemManifesto com a condição que
+    falhou. Qualquer erro de leitura ou enumeração vira motivo no relatório, nunca traceback.
+    """
+    import yaml
+
+    from entrega import manifesto
+    from entrega.erros import ErroManifesto
+
+    try:
+        entrada, motivo = _motivo_sem_manifesto(codigo)
+        tem_requisitos = (codigo / "requirements.txt").is_file()
+    except Exception as exc:  # noqa: BLE001 - erro de leitura/enumeração é diagnóstico da entrega
+        entrada, tem_requisitos = "", False
+        motivo = f"não consegui ler a entrega ({type(exc).__name__}: {exc})"
+    if not motivo:
+        dados = {
+            # Campos só da ferramenta: nada inferido do aluno, do rótulo ou da origem.
+            "aluno": {"nome": "", "matricula": ""},
+            "atividade": "",  # vazio: o título do relatório (Registro.atividade) só vem de um manifesto real
+            "python": PYTHON_SEM_MANIFESTO,
+            "entrada": entrada,
+            "dependencias": "requirements.txt",
+            "dados": [],
+            "saidas": [],
+        }
+        try:
+            _criar_exclusivo(codigo / manifesto.NOME_MANIFESTO, yaml.safe_dump(dados, allow_unicode=True, sort_keys=False))
+            if not tem_requisitos:
+                _criar_exclusivo(codigo / "requirements.txt", "")  # vazio, só neste modo e com o caminho livre
+            if manifesto.ler(codigo / manifesto.NOME_MANIFESTO).entrada != entrada:
+                raise ErroManifesto("entrada mudou no round-trip")
+        except FileExistsError as exc:
+            motivo = f"{Path(exc.filename or '').name or 'arquivo'} já existe na cópia"
+        except (ErroManifesto, OSError) as exc:
+            motivo = f"não consegui montar o manifesto mínimo ({exc})"
+    if motivo:
+        raise SemManifesto(
+            "Entrega sem entrega.yaml: o aluno não usou entrega empacotar. "
+            f"Peça que rode entrega init e envie de novo. Motivo: {motivo}."
+        )
+    return (
+        f"sem entrega.yaml: entrada {entrada}, Python {PYTHON_SEM_MANIFESTO}, "
+        + ("requirements.txt" if tem_requisitos else "sem requirements.txt")
+    )
 
 
 def _coletar_figuras(reg: Registro, codigo: Path, gerados: list[Path], pasta_fig: Path, cfg: Config) -> None:
@@ -209,8 +392,6 @@ VOLUMES_COMPARTILHADOS = {
     "entrega-python": "/home/aluno/.cache/uv/python",
     "entrega-wheelhouse": "/wheelhouse",
 }
-# Fases em série no host: o wheelhouse e o cache de dados têm um escritor por vez.
-_TRAVA_BAIXAR = threading.Lock()
 
 
 def _docker_run(nome: str, trabalho: Path, cfg: Config, *, fase: str, args: list[str], timeout: float,
@@ -252,9 +433,8 @@ def _docker_run(nome: str, trabalho: Path, cfg: Config, *, fase: str, args: list
 
 
 def _fase_baixar(nome: str, trabalho: Path, cfg: Config) -> dict:
-    with _TRAVA_BAIXAR:
-        s = _docker_run(nome + "-b", trabalho, cfg, fase="baixar", args=["baixar"], timeout=_prazo_fase_preparo(),
-                        volume_venv=None)
+    s = _docker_run(nome + "-b", trabalho, cfg, fase="baixar", args=["baixar"], timeout=_prazo_fase_preparo(),
+                    volume_venv=None)
     for linha in reversed((s.stdout or "").splitlines()):
         if linha.startswith("{"):
             try:
@@ -337,17 +517,17 @@ def _avaliar_docker_fases(reg: Registro, codigo: Path, trabalho: Path, cfg: Conf
         reg.testes.estourou_tempo = bool(r.get("testes_timeout"))
 
 
-# --------------------------------------------------------------------------- lote
+# --------------------------------------------------------------------------- entrega
 
-def avaliar_item(item: ItemLista, slug: str, cfg: Config) -> Registro:
+def avaliar_item(item: Entrega, slug: str, cfg: Config) -> Registro:
     reg = Registro(ident=item.ident, origem=item.origem, slug=slug, isolamento="docker" if cfg.docker else "uv")
     trabalho = cfg.saida / "_trabalho" / slug
     remover(trabalho)
     trabalho.mkdir(parents=True)
     t0 = time.monotonic()
     try:
-        codigo = obter(item, trabalho / "codigo")
-    except Exception as exc:  # noqa: BLE001 - qualquer falha na coleta vira status; o lote continua
+        codigo = obter(item, trabalho / "codigo", fora=cfg.saida)
+    except Exception as exc:  # noqa: BLE001 - qualquer falha na coleta vira status no relatório
         detalhe = _primeira(exc)
         if isinstance(exc, EntregaInacessivel):
             mensagem = detalhe
@@ -363,44 +543,47 @@ def avaliar_item(item: ItemLista, slug: str, cfg: Config) -> Registro:
         return reg
     finally:
         reg.preparo_s = time.monotonic() - t0
+    if not (codigo / "entrega.yaml").exists():
+        # O núcleo só lê entrega.yaml: entrega.yml cai no modo sem manifesto, com o aviso.
+        yml = (codigo / "entrega.yml").exists()
+        try:
+            reg.sem_manifesto = preparar_sem_manifesto(codigo) + (AVISO_YML if yml else "")
+        except SemManifesto as exc:
+            reg.status, reg.mensagem = "entrega_inacessivel", str(exc) + (AVISO_YML if yml else "")
+            return reg
     man = _manifesto_basico(codigo)
+    reg.codigo = ler_codigo(codigo, str(man.get("entrada") or ""))
+    reg.atividade = str(man.get("atividade") or "")
     aluno = man.get("aluno") or {}
     if isinstance(aluno, dict):
         reg.aluno, reg.matricula = str(aluno.get("nome") or ""), str(aluno.get("matricula") or "")
     try:
         (_avaliar_docker if cfg.docker else _avaliar_uv)(reg, codigo, trabalho, cfg)
         refinar_status(reg)
-    except Exception as exc:  # noqa: BLE001 - uma entrega nunca derruba o lote
+    except Exception as exc:  # noqa: BLE001 - erro do avaliador vira status no relatório
         reg.status, reg.mensagem = "erro_execucao", f"Erro do avaliador: {type(exc).__name__}: {exc}"
         reg.stderr = (reg.stderr + "\n" + traceback.format_exc()).strip()
-    if not cfg.manter_ambientes:
-        try:
-            remover(trabalho / "venv")
-        except OSError:
-            pass  # sobra de disco não é motivo para perder o resultado
+    try:
+        remover(trabalho / "venv")
+    except OSError:
+        pass  # sobra de disco não é motivo para perder o resultado
     return reg
 
 
-def avaliar_lista(lista: Path | str, cfg: Config, progresso=print) -> list[Registro]:
-    itens = ler_lista(lista)
-    if not itens:
-        raise ValueError(f"Nenhuma entrega encontrada em {lista}")
-    cfg.saida.mkdir(parents=True, exist_ok=True)
+def avaliar_entrega(item: Entrega, cfg: Config, progresso=print) -> Registro:
+    """Prepara o host (e a imagem, no --docker) e avalia a entrega, com 2 linhas no terminal."""
     if cfg.docker:
         erro = docker_disponivel()
         if erro:
             raise RuntimeError(f"--docker pedido, mas o Docker não está disponível: {erro}")
         construir_imagem()
-    usados: set[str] = set()
-    pares = [(it, _slug(it.ident, usados)) for it in itens]
+    cfg.saida.mkdir(parents=True, exist_ok=True)  # só depois das checagens: erro não deixa pasta vazia
     executor.preparar_host()
-    progresso(f"{len(itens)} entrega(s) | isolamento: {'docker' if cfg.docker else 'venv uv'} | executor: {executor.ORIGEM}")
-
-    def um(par):
-        item, slug = par
-        reg = avaliar_item(item, slug, cfg)
-        progresso(f"  [{reg.status_rotulo:>20}] {reg.ident}  ({reg.preparo_s + reg.duracao_s:.1f}s)")
-        return reg
-
-    with ThreadPoolExecutor(max_workers=max(1, cfg.paralelo)) as pool:
-        return list(pool.map(um, pares))
+    nome = item.origem if re.match(r"https?://", item.origem, re.IGNORECASE) else Path(item.origem).resolve().name
+    progresso(f"Avaliando {nome} ({'docker' if cfg.docker else 'venv uv'})")
+    reg = avaliar_item(item, _slug(item.ident), cfg)
+    segundos = f"{reg.preparo_s + reg.duracao_s:.1f}".replace(".", ",")
+    progresso(f"{reg.ident}: {reg.status_rotulo} ({segundos} s)")
+    if reg.status != "ok" and reg.mensagem.strip():
+        progresso("  " + reg.mensagem.strip().splitlines()[0])  # o motivo, também no terminal
+    return reg

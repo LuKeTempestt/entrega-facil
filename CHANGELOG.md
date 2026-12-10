@@ -2,6 +2,19 @@
 
 Mudanças relevantes de cada versão do **Entrega Fácil**, em linguagem direta para professores e alunos.
 
+## 0.2.0 (2026-12-10)
+
+### Novo
+- **Entrega comum sem `entrega.yaml` roda quando é óbvia:** se o aluno enviar um `.zip` sem `entrega.yaml` contendo exatamente 1 `.py` ou `.ipynb` na raiz (sem `pyproject.toml`/`environment.yml`, sem importar o pacote `entrega` e dentro dos limites de leitura de 2 MB por `.py` e 20 MB por `.ipynb`), o avaliador executa automaticamente com Python `3.11`, `requirements.txt` (se existir) e os dados do próprio `.zip`, marcando `sem entrega.yaml: entrada <arquivo>, Python 3.11, requirements.txt` (ou `sem requirements.txt`) no relatório. Nos demais casos, retorna `entrega_inacessivel` com diagnóstico claro (`"Entrega sem entrega.yaml: ... Motivo: ..."`).
+
+### Mudou
+- **Foco individual (`entrega avaliar ENTREGA`):** avalia uma única entrega por vez (um `.zip`, uma pasta de um aluno ou um link), gravando o relatório em `relatorio_<nome>/relatorio.html` (criando `_2`, `_3`… se já existir, sem apagar alunos anteriores) e abrindo o HTML automaticamente no navegador (desligável com `--nao-abrir` ou `ENTREGA_NAO_ABRIR=1`).
+- **Saída e interface para 1 aluno:** arquivo ou pasta inexistente agora retorna erro no terminal e código de saída `2` sem gerar relatório; página HTML abre com o detalhe da entrega expandido (mantendo a anonimização de caminhos do professor ao devolver a página ao aluno); textos do terminal e dos lançadores no singular; Google Colab ajustado para 1 `.zip` ou 1 link, limpando o relatório anterior antes de rodar.
+- **Documentação enxugada para o fluxo individual:** `README.md` e `docs/guia-professor.md` reescritos para cerca de metade do tamanho, absorvendo o conteúdo útil do antigo FAQ e deixando explícito o limite da base de dados (precisa vir no `.zip` ou em link aberto declarado no `entrega.yaml`).
+
+### Removido
+- Suporte a avaliação em lote/turma: listas `.txt`/`.csv`, pasta com vários `.zip`, opções `--paralelo`/`-j`, `--titulo` e `--manter-ambientes`, geração de `relatorio.csv`, filtros/busca/diário de turma no HTML, `.devcontainer/` e `docs/faq.md` (conteúdo útil movido para os guias).
+
 ## 0.1.2 (2026-12-09)
 
 - **Entrega pelo Microsoft Teams, aluno por aluno:** o aluno roda `entrega empacotar` e anexa o `.zip` na tarefa; o professor baixa o `.zip` daquele aluno e roda 1 comando (ou arrasta o arquivo sobre o `avaliar.cmd`, ou sobe no Colab). Guias e lançadores reescritos para esse fluxo; o guia do professor ficou cerca de 23% mais curto.

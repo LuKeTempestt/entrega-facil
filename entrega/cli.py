@@ -1,7 +1,6 @@
 """Comandos de preparação, validação e execução de entregas."""
 
 import argparse
-import os
 import sys
 from importlib.metadata import version
 from pathlib import Path
@@ -13,7 +12,7 @@ from entrega.erros import ErroEntrega, ErroManifesto
 from entrega.executor import preparar_e_rodar
 from entrega.projeto import empacotar as criar_zip
 
-from entrega import ambiente, inspecao, manifesto
+from entrega import inspecao, manifesto
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
@@ -62,7 +61,8 @@ def _assistente_dados() -> list[dict[str, str | list[dict[str, str]]]]:
                 _fontes(typer.prompt("Link, caminho relativo ou kaggle:dono/base"))
             )
         glob = typer.prompt(
-            "Glob para selecionar arquivo em ZIP ou pasta",
+            "Se a base vem em .zip ou pasta com vários arquivos, qual usar? "
+            "(ex.: alunos.csv ou *.csv; Enter se houver só uma tabela)",
             default="",
             show_default=False,
         )
@@ -216,7 +216,7 @@ def empacotar(
     }
 )
 def avaliar(ctx: typer.Context) -> None:
-    """Avalia entregas em lote pelo módulo do professor."""
+    """Avalia o .zip de um aluno e gera o relatório."""
     try:
         from entrega.avaliador.cli import registrar
     except ModuleNotFoundError as erro:
@@ -227,30 +227,9 @@ def avaliar(ctx: typer.Context) -> None:
         )
         raise typer.Exit(1) from erro
     parser = argparse.ArgumentParser(prog="entrega")
-    avaliar_parser = registrar(parser.add_subparsers(required=True))
-    avaliar_parser.add_argument(
-        "--timeout-preparo",
-        type=float,
-        help="Prazo da instalação com uv no modo local, em segundos.",
-    )
+    registrar(parser.add_subparsers(required=True))
     args = parser.parse_args(["avaliar", *ctx.args])
-    if args.timeout_preparo is None:
-        raise typer.Exit(args.func(args))
-    try:
-        prazo = ambiente.prazo_instalacao(args.timeout_preparo)
-    except ErroEntrega as erro:
-        avaliar_parser.error(str(erro))
-    variavel = ambiente.VAR_TIMEOUT_PREPARO
-    anterior = os.environ.get(variavel)
-    os.environ[variavel] = str(prazo)
-    try:
-        codigo = args.func(args)
-    finally:
-        if anterior is None:
-            os.environ.pop(variavel, None)
-        else:
-            os.environ[variavel] = anterior
-    raise typer.Exit(codigo)
+    raise typer.Exit(args.func(args))
 
 
 def _saida_utf8() -> None:

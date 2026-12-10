@@ -57,28 +57,30 @@ def mensagem_zip_arquivos(quantidade: int, limite: int) -> str:
     )
 
 
-def selecionar_nome(nomes: list[str], glob: str | None) -> str:
+def candidatos(nomes: list[str], glob: str | None) -> list[str]:
+    """Nomes que o `arquivo:` da base (ou, sem ele, os formatos suportados) aceitam."""
     padrao = glob.replace(chr(92), "/") if glob else None
     if padrao:
-        candidatos = [
+        return [
             nome
             for nome in nomes
             if fnmatchcase(nome, padrao)
             or ("/" not in padrao and fnmatchcase(PurePosixPath(nome).name, padrao))
             or (padrao.startswith("**/") and fnmatchcase(nome, padrao[3:]))
         ]
-    else:
-        candidatos = [
-            nome for nome in nomes if PurePosixPath(nome).suffix.lower() in EXTENSOES
-        ]
-    if not candidatos:
+    return [nome for nome in nomes if PurePosixPath(nome).suffix.lower() in EXTENSOES]
+
+
+def selecionar_nome(nomes: list[str], glob: str | None) -> str:
+    achados = candidatos(nomes, glob)
+    if not achados:
         raise ErroFonte(
             f"Nenhum arquivo encontrado para {glob or 'os formatos suportados'}."
         )
-    if len(candidatos) > 1:
+    if len(achados) > 1:
         # Escolha documentada: falhar em vez de pegar o primeiro. A mensagem lista
-        # todos os candidatos (até 10) para o professor saber o que ajustar.
-        ordenados = sorted(candidatos)
+        # todos os achados (até 10) para o professor saber o que ajustar.
+        ordenados = sorted(achados)
         exemplos = ", ".join(ordenados[:10])
         if len(ordenados) > 10:
             exemplos += f" (+{len(ordenados) - 10})"
@@ -86,7 +88,7 @@ def selecionar_nome(nomes: list[str], glob: str | None) -> str:
             f"Mais de um arquivo corresponde a {glob or 'formatos suportados'}: {exemplos}. "
             "Use um padrão mais específico (ex.: '**/nome.csv' ou a subpasta) ou ajuste 'arquivo' no entrega.yaml."
         )
-    return candidatos[0]
+    return achados[0]
 
 
 def _copiar_limitado(entrada, saida, restante: int) -> int:

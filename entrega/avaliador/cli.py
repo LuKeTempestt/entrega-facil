@@ -1,73 +1,96 @@
-"""`entrega avaliar <lista>` — linha de comando do professor.
+"""`entrega avaliar ENTREGA` — linha de comando do professor, para UMA entrega.
 
-Para o Codex ligar no CLI principal:
-    from entrega.avaliador.cli import registrar
-    registrar(subparsers)          # cria o subcomando "avaliar"
-Também roda sozinho: python -m entrega.avaliador <lista> [opções]
+O CLI principal (entrega/cli.py) liga este parser com `registrar(subparsers)`.
+Também roda sozinho: python -m entrega.avaliador ENTREGA [opções]
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
+import webbrowser
 from pathlib import Path
 
 from entrega.erros import ErroEntrega
 
-AJUDA = "Roda muitas entregas de alunos em isolamento e gera relatório HTML + CSV."
+AJUDA = "Avalia o .zip de um aluno e gera o relatório."
 EXEMPLOS = """exemplos:
-  entrega avaliar links.txt
-  entrega avaliar turma.csv --testes testes_professor/ --timeout 300
-  entrega avaliar pasta_com_zips/ --docker --cpus 2 --memoria 4g
-  entrega avaliar entregas/ --dados estudantes=C:/bases/estudantes.csv
+  entrega avaliar ana_silva.zip
+  entrega avaliar ana_silva.zip --docker
+  entrega avaliar ana_silva.zip --testes testes_professor/ --timeout 300
+  entrega avaliar ana_silva.zip --dados estudantes=C:/bases/estudantes.csv
+  entrega avaliar https://github.com/aluno/atividade
 
-A lista pode ser: .txt (um link ou caminho por linha; "Nome; link" também vale),
-.csv (colunas aluno/nome e link/url), pasta com .zip ou pasta com uma subpasta por aluno.
+ENTREGA é UM .zip, UMA pasta de aluno ou UM link (GitHub, Google Drive ou .zip na web).
+O relatório vai para relatorio_<nome>/ na pasta atual (relatorio_<nome>_2 se já existir)
+e abre no navegador ao final. Para o próximo aluno, rode de novo com o .zip dele.
 """
 # Decisão do João (0.1.2): o padrão continua sem Docker, com este aviso só no terminal.
 AVISO_SEM_DOCKER = (
-    "Aviso: sem --docker, o código dos alunos roda com as permissões da sua conta; "
-    "para entregas de origem desconhecida, use --docker."
+    "Aviso: sem --docker, o código do aluno roda com as permissões da sua conta; "
+    "para entrega de origem desconhecida, use --docker."
 )
+VAR_NAO_ABRIR = "ENTREGA_NAO_ABRIR"
 
 
 def configurar(p: argparse.ArgumentParser) -> argparse.ArgumentParser:
-    p.add_argument("lista", help="arquivo .txt/.csv com links, pasta com .zip ou pasta com subpastas")
-    p.add_argument("--saida", "-o", default="relatorio_entregas", help="pasta do relatório (padrão: relatorio_entregas)")
-    p.add_argument("--testes", help="pasta com testes pytest do professor")
-    p.add_argument("--timeout", type=float, default=600, help="segundos por entrega (padrão: 600)")
-    p.add_argument("--docker", action="store_true", help="roda cada entrega em contêiner sem rede, sem root e com limites")
-    p.add_argument("--cpus", default="1", help="limite de CPU no modo --docker (padrão: 1)")
-    p.add_argument("--memoria", default="2g", help="limite de memória no modo --docker (padrão: 2g)")
-    p.add_argument("--paralelo", "-j", type=int, default=1, help="quantas entregas ao mesmo tempo (padrão: 1)")
-    p.add_argument("--dados", action="append", default=[], metavar="NOME=VALOR",
-                   help="troca a base NOME por um caminho ou URL em todas as entregas (pode repetir)")
-    p.add_argument("--titulo", help="título do relatório (padrão: atividade do primeiro entrega.yaml)")
-    p.add_argument("--manter-ambientes", action="store_true", help="não apaga os venvs depois de avaliar")
-    p.add_argument("--timeout-preparo", type=float, default=None, metavar="SEGUNDOS",
+    p.add_argument("entrega", metavar="ENTREGA", help="o .zip do aluno, a pasta dele ou um link (GitHub, Drive, .zip na web)")
+    p.add_argument("--saida", "-o", metavar="PASTA",
+                   help="pasta do relatório (padrão: relatorio_<nome da entrega> na pasta atual, sem apagar outro)")
+    p.add_argument("--nao-abrir", action="store_true",
+                   help=f"não abre o relatório no navegador ao final (o mesmo que {VAR_NAO_ABRIR}=1)")
+    p.add_argument("--testes", metavar="PASTA", help="pasta com testes pytest do professor (avançado)")
+    p.add_argument("--timeout", type=float, default=600, metavar="S",
+                   help="segundos para o código do aluno rodar (padrão: 600)")
+    p.add_argument("--timeout-preparo", type=float, default=None, metavar="S",
                    help="prazo da instalação das dependências (padrão: ENTREGA_TIMEOUT_PREPARO ou 300); vale também no --docker")
+    p.add_argument("--docker", action="store_true", help="roda a entrega em contêiner sem rede, sem root e com limites")
+    p.add_argument("--cpus", default="1", metavar="N", help="limite de CPU no modo --docker (padrão: 1)")
+    p.add_argument("--memoria", default="2g", metavar="M", help="limite de memória no modo --docker (padrão: 2g)")
+    p.add_argument("--dados", action="append", default=[], metavar="NOME=VALOR",
+                   help="troca a base NOME por um caminho ou URL (pode repetir)")
     p.set_defaults(func=executar_cli)
     return p
 
 
 def registrar(subparsers) -> argparse.ArgumentParser:
-    # conflict_handler="resolve": o CLI do núcleo (entrega/cli.py) também
-    # declara --timeout-preparo neste subparser; os dois gravam a mesma variável.
     p = subparsers.add_parser("avaliar", help=AJUDA, description=AJUDA, epilog=EXEMPLOS,
-                              formatter_class=argparse.RawDescriptionHelpFormatter, conflict_handler="resolve")
+                              formatter_class=argparse.RawDescriptionHelpFormatter)
     return configurar(p)
+
+
+def nome_padrao(base: Path, ident: str) -> Path:
+    nome = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", ident).strip(" .-") or "entrega"
+    return base / f"relatorio_{nome}"
+
+
+def pasta_livre(destino: Path) -> Path:
+    """A pasta pedida se estiver livre (ou vazia); senão _2, _3...: nunca sobrescreve o relatório de outro aluno."""
+    candidata, n = destino, 2
+    while candidata.exists() and (not candidata.is_dir() or any(candidata.iterdir())):
+        candidata, n = destino.with_name(f"{destino.name}_{n}"), n + 1
+    return candidata
+
+
+def _abrir_no_navegador(html: Path) -> None:
+    try:
+        webbrowser.open(html.resolve().as_uri())
+    except Exception:  # noqa: BLE001 - sem navegador (servidor, Colab): o caminho já foi impresso
+        pass
 
 
 def executar_cli(args: argparse.Namespace) -> int:
     try:
-        from .avaliar import Config, avaliar_lista
-        from .relatorio import escrever_csv, gerar_html
+        from .avaliar import Config, avaliar_entrega
+        from .coleta import entrega_unica
+        from .relatorio import gerar_html
     except ImportError as exc:
         print(f"Erro: {exc}", file=sys.stderr)
         return 2
 
-    prazo = getattr(args, "timeout_preparo", None)
+    prazo = args.timeout_preparo
     if prazo is not None:
         if not (0 < prazo < float("inf")):
             print("--timeout-preparo precisa ser um número de segundos maior que zero.", file=sys.stderr)
@@ -76,49 +99,48 @@ def executar_cli(args: argparse.Namespace) -> int:
         # o modo --docker repassa a variável ao contêiner.
         os.environ["ENTREGA_TIMEOUT_PREPARO"] = str(prazo)
 
+    try:
+        item = entrega_unica(args.entrega)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 2
     dados = {}
     for par in args.dados:
         if "=" not in par:
             print(f"--dados espera NOME=VALOR, recebi: {par}", file=sys.stderr)
             return 2
-        nome, valor = par.split("=", 1)
-        dados[nome.strip()] = valor.strip()
+        nome, valor = (parte.strip() for parte in par.split("=", 1))
+        if not nome or not valor:
+            # Vazio viraria a pasta do professor e poderia pegar outro CSV.
+            print(f"--dados espera NOME=VALOR com os dois preenchidos, recebi: {par!r}", file=sys.stderr)
+            return 2
+        if not re.match(r"https?://", valor, re.IGNORECASE):
+            if args.docker:
+                print("--dados com arquivo do seu computador não funciona no --docker (o contêiner não vê seus "
+                      "arquivos). Use um link (URL) ou rode sem --docker.", file=sys.stderr)
+                return 2
+            # Relativo à pasta onde o professor rodou o comando, não à entrega extraída.
+            valor = str(Path(valor).expanduser().resolve())
+        dados[nome] = valor
     testes = Path(args.testes) if args.testes else None
     if testes and not testes.is_dir():
         print(f"Pasta de testes não encontrada: {testes}", file=sys.stderr)
         return 2
-    saida = Path(args.saida).resolve()
+    saida = pasta_livre(Path(args.saida).resolve() if args.saida else nome_padrao(Path.cwd(), item.ident))
     if not args.docker:
         print(AVISO_SEM_DOCKER, file=sys.stderr, flush=True)
     cfg = Config(saida=saida, timeout=args.timeout, testes=testes.resolve() if testes else None, docker=args.docker,
-                 cpus=args.cpus, memoria=args.memoria, paralelo=args.paralelo, dados=dados,
-                 manter_ambientes=args.manter_ambientes)
+                 cpus=args.cpus, memoria=args.memoria, dados=dados)
     try:
-        registros = avaliar_lista(args.lista, cfg)
+        reg = avaliar_entrega(item, cfg)
     except (FileNotFoundError, ValueError, RuntimeError, ErroEntrega) as exc:
         print(f"Erro: {exc}", file=sys.stderr)
         return 2
-    titulo = args.titulo or _titulo(cfg)
-    html = gerar_html(registros, cfg, saida / "relatorio.html", titulo=titulo)
-    csv = escrever_csv(registros, saida / "relatorio.csv", cfg)
-    ok = sum(r.status == "ok" for r in registros)
-    print(f"\n{ok}/{len(registros)} entregas ok.\nRelatório: {html}\nPlanilha:  {csv}")
+    html = gerar_html(reg, cfg, saida / "relatorio.html", titulo=reg.atividade or None)
+    print(f"Relatório: {html}")
+    if not (args.nao_abrir or os.environ.get(VAR_NAO_ABRIR, "").strip() not in {"", "0"}):
+        _abrir_no_navegador(html)
     return 0
-
-
-def _titulo(cfg) -> str | None:
-    try:
-        import yaml
-    except ImportError:
-        return None
-    for man in sorted((cfg.saida / "_trabalho").glob("*/codigo/**/entrega.yaml")):
-        try:
-            atividade = (yaml.safe_load(man.read_text(encoding="utf-8")) or {}).get("atividade")
-        except Exception:  # noqa: BLE001
-            continue
-        if atividade:
-            return str(atividade)
-    return None
 
 
 def main(argv: list[str] | None = None) -> int:

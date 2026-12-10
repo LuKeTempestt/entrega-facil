@@ -4,10 +4,9 @@
 Cobre, com entregas falsas LOCAIS:
 - avaliar.py/coleta.py: um caso para cada status oficial (ok, erro_dependencia,
   base_inacessivel, entrega_inacessivel, timeout, erro_execucao);
-- lista em .txt e .csv; pasta de zips; zip slip na coleta vira entrega_inacessivel;
-- relatorio.csv: UTF-8 COM BOM + separador ';' + vírgula decimal (para abrir direto no Excel em pt-BR);
-- relatório HTML: não vaza variáveis de ambiente nem caminhos do professor e
-  cada entrega aparece;
+- uma entrega: link do GitHub vira identificação; zip slip na coleta vira entrega_inacessivel;
+- relatório HTML de 1 aluno: detalhe aberto, sem filtros, busca ou tabela de turma;
+- relatório HTML: não vaza variáveis de ambiente nem caminhos do professor;
 - modo --docker marcado @pytest.mark.docker.
 
 Roda contra o executor REAL do núcleo (entrega/executor.py, medido ORIGEM=nucleo
@@ -19,8 +18,6 @@ Roda com venv efêmero (nada instala no Python global):
       python -m pytest tests/test_avaliador.py -q
 (o --with uv coloca o binário uv no PATH do venv; no PC do professor o uv já está no PATH)
 """
-import csv
-import io
 import time
 import zipfile
 from pathlib import Path
@@ -64,12 +61,11 @@ def host_pronto():
     executor.preparar_host()
 
 
-def _avaliar_lista(tmp_path: Path, entregas: dict, timeout: float = 8, **cfg_kw):
-    from entrega.avaliador.avaliar import Config, avaliar_lista
-    lista = tmp_path / "lista.txt"
-    lista.write_text("".join(f"{nome}; {pasta}\n" for nome, pasta in entregas.items()), encoding="utf-8")
+def _avaliar(tmp_path: Path, pasta: Path, timeout: float = 8, **cfg_kw):
+    from entrega.avaliador.avaliar import Config, avaliar_entrega
+    from entrega.avaliador.coleta import entrega_unica
     cfg = Config(saida=tmp_path / "saida", timeout=timeout, **cfg_kw)
-    return avaliar_lista(lista, cfg, progresso=lambda *a: None)
+    return avaliar_entrega(entrega_unica(str(pasta)), cfg, progresso=lambda *a: None)
 
 
 def _zip_entrega(caminho: Path, membros: dict) -> Path:
@@ -82,7 +78,7 @@ def _zip_entrega(caminho: Path, membros: dict) -> Path:
 # ------------------------------------------------- 1) um caso por status oficial
 def test_status_ok(tmp_path, host_pronto):
     ent = _entrega(tmp_path / "ana", main="print('ola do aluno')\n")
-    reg = _avaliar_lista(tmp_path, {"Ana": ent})[0]
+    reg = _avaliar(tmp_path, ent)
     assert reg.status == "ok", f"esperava ok, veio {reg.status}: {reg.stderr[-400:]}"
     assert "ola do aluno" in reg.stdout
     assert reg.aluno == "Ana" and reg.matricula == "1"
@@ -90,7 +86,7 @@ def test_status_ok(tmp_path, host_pronto):
 
 def test_status_erro_execucao(tmp_path, host_pronto):
     ent = _entrega(tmp_path / "bruno", main="1/0\n")
-    reg = _avaliar_lista(tmp_path, {"Bruno": ent})[0]
+    reg = _avaliar(tmp_path, ent)
     assert reg.status == "erro_execucao", f"{reg.status}: {reg.mensagem}"
     assert "ZeroDivisionError" in (reg.stderr + reg.mensagem)
 
@@ -98,7 +94,7 @@ def test_status_erro_execucao(tmp_path, host_pronto):
 def test_status_erro_dependencia(tmp_path, host_pronto):
     # import faltando -> refinar_status converte erro_execucao em erro_dependencia
     ent = _entrega(tmp_path / "carla", main="import modulo_inexistente_xyz123\n")
-    reg = _avaliar_lista(tmp_path, {"Carla": ent})[0]
+    reg = _avaliar(tmp_path, ent)
     assert reg.status == "erro_dependencia", f"{reg.status}: {reg.mensagem}"
     assert "modulo_inexistente_xyz123" in reg.mensagem
 
@@ -106,14 +102,14 @@ def test_status_erro_dependencia(tmp_path, host_pronto):
 def test_status_base_inacessivel(tmp_path, host_pronto):
     ent = _entrega(tmp_path / "diego", main="print('x')\n",
                    fontes=[{"caminho": "dados/faltando.csv"}])
-    reg = _avaliar_lista(tmp_path, {"Diego": ent})[0]
+    reg = _avaliar(tmp_path, ent)
     assert reg.status == "base_inacessivel", f"{reg.status}: {reg.mensagem}"
 
 
 def test_status_timeout(tmp_path, host_pronto):
     ent = _entrega(tmp_path / "elisa", main="import time; time.sleep(120)\n")
     t0 = time.monotonic()
-    reg = _avaliar_lista(tmp_path, {"Elisa": ent}, timeout=6)[0]
+    reg = _avaliar(tmp_path, ent, timeout=6)
     total = time.monotonic() - t0
     assert reg.status == "timeout", f"{reg.status}: {reg.mensagem}"
     assert total < 60, f"timeout demorou {total:.1f}s para matar"
@@ -121,22 +117,13 @@ def test_status_timeout(tmp_path, host_pronto):
 
 def test_status_entrega_inacessivel(tmp_path, host_pronto):
     from entrega.avaliador.avaliar import Config, avaliar_item
-    from entrega.avaliador.coleta import ItemLista
+    from entrega.avaliador.coleta import Entrega
     cfg = Config(saida=tmp_path / "saida", timeout=8)
-    reg = avaliar_item(ItemLista("Fantasma", str(tmp_path / "nao_existe.zip")), "fantasma", cfg)
+    reg = avaliar_item(Entrega("Fantasma", str(tmp_path / "nao_existe.zip")), "fantasma", cfg)
     assert reg.status == "entrega_inacessivel", f"{reg.status}: {reg.mensagem}"
 
 
-# ------------------------------------------------- 1b) lista txt/csv, pasta de zips, zip slip
-def test_ler_lista_txt(tmp_path):
-    from entrega.avaliador.coleta import ler_lista
-    arq = tmp_path / "lista.txt"
-    arq.write_text("# comentario\nAna; C:\\entregas\\ana\nhttps://github.com/u/r\n", encoding="utf-8")
-    itens = ler_lista(arq)
-    assert [i.ident for i in itens] == ["Ana", "u/r"]
-    assert itens[0].origem == "C:\\entregas\\ana"
-
-
+# ------------------------------------------------- 1b) uma entrega: link, zip slip
 @pytest.mark.parametrize(
     ("sufixo", "ident"),
     [
@@ -151,135 +138,95 @@ def test_ler_lista_txt(tmp_path):
         ),
     ],
 )
-def test_ler_lista_ident_github_sem_ref(tmp_path, sufixo, ident):
-    from entrega.avaliador.coleta import ItemLista, ler_lista
+def test_entrega_unica_ident_github(sufixo, ident):
+    from entrega.avaliador.coleta import Entrega, entrega_unica
 
     origem = f"https://github.com/LuKeTempestt/entrega-facil{sufixo}"
-    lista = tmp_path / "lista.txt"
-    lista.write_text(f"{origem}\n", encoding="utf-8")
-
-    assert ler_lista(lista) == [ItemLista(ident, origem)]
+    assert entrega_unica(origem) == Entrega(ident, origem)
 
 
 def test_anonimizar_preserva_ident_github_e_oculta_pasta_local(tmp_path):
     from entrega.avaliador.avaliar import Config, Registro
-    from entrega.avaliador.coleta import ler_lista
+    from entrega.avaliador.coleta import entrega_unica
     from entrega.avaliador.privacidade import anonimizar
 
     origem = "https://github.com/LuKeTempestt/entrega-facil/tree/v0.1.0/exemplos/ai-social-media"
-    lista = tmp_path / "lista.txt"
-    lista.write_text(f"{origem}\n", encoding="utf-8")
-    (item,) = ler_lista(lista)
+    item = entrega_unica(origem)
     cfg = Config(saida=tmp_path / "relatorio")
     codigo = cfg.saida / "_trabalho" / "exemplo" / "codigo"
     registro = Registro(ident=item.ident, origem=item.origem, slug="exemplo", stdout=str(codigo))
-    (limpo,) = anonimizar([registro], cfg)
+    limpo = anonimizar(registro, cfg)
 
     assert limpo.ident == "LuKeTempestt/entrega-facil/exemplos/ai-social-media"
     assert limpo.origem == origem
     assert limpo.stdout == "<entrega>"
 
 
-def test_ler_lista_csv_com_cabecalho(tmp_path):
-    from entrega.avaliador.coleta import ler_lista
-    arq = tmp_path / "turma.csv"
-    arq.write_text("aluno;link\nAna;C:\\entregas\\ana\nBruno;https://github.com/b/r2\n", encoding="utf-8")
-    itens = ler_lista(arq)
-    assert [i.ident for i in itens] == ["Ana", "Bruno"]
-    assert itens[1].origem == "https://github.com/b/r2"
-
-
-def test_ler_lista_pasta_de_zips_e_subpastas(tmp_path):
-    from entrega.avaliador.coleta import ler_lista
-    pasta = tmp_path / "zips"
-    pasta.mkdir()
-    for nome in ("ana", "bruno"):
-        _zip_entrega(pasta / f"{nome}.zip", {"entrega.yaml": "atividade: x\n"})
-    (pasta / "subpasta").mkdir()
-    itens = ler_lista(pasta)
-    assert sorted(i.ident for i in itens) == ["ana", "bruno", "subpasta"]
-
-
 def test_obter_de_zip_local_acha_raiz_do_manifesto(tmp_path):
-    from entrega.avaliador.coleta import ItemLista, obter
+    from entrega.avaliador.coleta import Entrega, obter
     z = _zip_entrega(tmp_path / "fabio.zip", {
         "pasta-mae/entrega.yaml": "atividade: x\n",
         "pasta-mae/main.py": "print(1)\n",
     })
-    raiz = obter(ItemLista("Fabio", str(z)), tmp_path / "dest")
+    raiz = obter(Entrega("Fabio", str(z)), tmp_path / "dest")
     assert (raiz / "entrega.yaml").is_file()
     assert (raiz / "main.py").is_file()
 
 
 def test_zip_slip_na_coleta_bloqueado(tmp_path):
-    from entrega.avaliador.coleta import EntregaInacessivel, ItemLista, obter
+    from entrega.avaliador.coleta import Entrega, EntregaInacessivel, obter
     z = _zip_entrega(tmp_path / "mal.zip", {"../fora.txt": b"pwned", "entrega.yaml": "atividade: x\n"})
     with pytest.raises(EntregaInacessivel):
-        obter(ItemLista("Mal", str(z)), tmp_path / "dest2")
+        obter(Entrega("Mal", str(z)), tmp_path / "dest2")
     assert not (tmp_path / "fora.txt").exists(), "zip slip: fora.txt escapou"
 
 
 def test_zip_slip_vira_status_entrega_inacessivel(tmp_path, host_pronto):
     from entrega.avaliador.avaliar import Config, avaliar_item
-    from entrega.avaliador.coleta import ItemLista
+    from entrega.avaliador.coleta import Entrega
     z = _zip_entrega(tmp_path / "mal2.zip", {"../../fora2.txt": b"pwned", "entrega.yaml": "atividade: x\n"})
-    reg = avaliar_item(ItemLista("Mal", str(z)), "mal", Config(saida=tmp_path / "saida", timeout=8))
+    reg = avaliar_item(Entrega("Mal", str(z)), "mal", Config(saida=tmp_path / "saida", timeout=8))
     assert reg.status == "entrega_inacessivel", f"{reg.status}: {reg.mensagem}"
     assert not (tmp_path / "fora2.txt").exists()
 
 
-# ------------------------------------------------- 1c) CLI gera os dois relatórios
-def test_cli_avaliar_gera_html_e_csv(tmp_path, host_pronto):
+# ------------------------------------------------- 1c) CLI gera o relatório HTML (sem CSV)
+def test_cli_avaliar_gera_so_o_html(tmp_path, host_pronto):
     from entrega.avaliador import cli
     ent = _entrega(tmp_path / "ana", main="print('ok')\n")
-    lista = tmp_path / "lista.txt"
-    lista.write_text(f"{ent}\n", encoding="utf-8")
-    saida = tmp_path / "relatorio_entregas"
-    rc = cli.main([str(lista), "-o", str(saida), "--timeout", "20"])
+    saida = tmp_path / "rel"
+    rc = cli.main([str(ent), "-o", str(saida), "--timeout", "20"])
     assert rc == 0
     assert (saida / "relatorio.html").is_file()
-    assert (saida / "relatorio.csv").is_file()
+    assert not (saida / "relatorio.csv").exists()
 
 
-# ------------------------------------------------- 2) relatorio.csv: UTF-8 COM BOM + ';'
-def _registro(ident, slug, status="ok", origem="lista.txt", **kw):
+def _registro(ident, slug, status="ok", origem="aluno.zip", **kw):
     from entrega.avaliador.avaliar import Registro
     return Registro(ident=ident, origem=origem, slug=slug, status=status, **kw)
 
 
-def test_relatorio_csv_utf8_com_bom_ponto_e_virgula(tmp_path):
-    from entrega.avaliador.avaliar import Config  # noqa: F401 (só para cfg do html)
-    from entrega.avaliador.relatorio import escrever_csv
-    regs = [
-        _registro("ana", "ana", status="ok", aluno="Ana", matricula="1", duracao_s=1.5, preparo_s=0.25),
-        _registro("bruno", "bruno", status="erro_execucao", mensagem="ZeroDivisionError", duracao_s=0.0),
-    ]
-    arq = escrever_csv(regs, tmp_path / "relatorio.csv")
-    bruto = arq.read_bytes()
-    assert bruto.startswith(b"\xef\xbb\xbf"), "relatorio.csv deve ser UTF-8 COM BOM (para abrir direto no Excel em pt-BR)"
-    texto = bruto.decode("utf-8-sig")
-    primeira = texto.splitlines()[0]
-    assert primeira.count(";") >= 10, f"separador deve ser ';': {primeira[:120]}"
-    linhas = list(csv.reader(io.StringIO(texto), delimiter=";"))
-    assert linhas[0][0] == "aluno" and linhas[0][4] == "status"
-    assert linhas[1][6] == "1,50", f"vírgula decimal esperada em tempo_execucao_s: {linhas[1][6]!r}"
-    assert linhas[2][4] == "erro de execução", f"status em pt-BR: {linhas[2][4]!r}"
-
-
-# ------------------------------------------------- 3) relatório HTML
-def test_relatorio_html_cada_entrega_aparece(tmp_path):
+# ------------------------------------------------- 3) relatório HTML de 1 aluno
+def test_relatorio_html_de_um_aluno_com_detalhe_aberto(tmp_path):
     from entrega.avaliador.avaliar import Config
     from entrega.avaliador.relatorio import gerar_html
-    regs = [
-        _registro("ana", "ana", status="ok", aluno="Ana"),
-        _registro("bruno", "bruno", status="timeout", aluno="Bruno"),
-        _registro("carla", "carla", status="erro_execucao", aluno="Carla"),
-    ]
-    html = gerar_html(regs, Config(saida=tmp_path), tmp_path / "relatorio.html")
-    texto = html.read_text(encoding="utf-8")
-    for r in regs:
-        assert f'id="e-{r.slug}"' in texto, f"entrega {r.slug} não apareceu no HTML"
-        assert r.aluno in texto, f"nome {r.aluno} não apareceu no HTML"
+    reg = _registro("ana_silva", "ana_silva", status="erro_execucao", aluno="Ana Silva",
+                    mensagem="ZeroDivisionError: division by zero", stderr="Traceback\nZeroDivisionError")
+    texto = gerar_html(reg, Config(saida=tmp_path), tmp_path / "relatorio.html").read_text(encoding="utf-8")
+    assert "<h1>Relatório da entrega</h1>" in texto
+    assert "Ana Silva: a entrega não rodou até o fim (erro de execução)." in texto
+    assert "ZeroDivisionError: division by zero" in texto  # diagnóstico visível sem clicar
+    assert '<details class="log" open>' in texto  # stderr aberto quando falhou
+    for coisa_de_turma in ("filtro", "busca", "diario", "marca", 'class="cab"', "<script"):
+        assert coisa_de_turma not in texto, coisa_de_turma
+
+
+def test_relatorio_html_titulo_da_atividade(tmp_path):
+    from entrega.avaliador.avaliar import Config
+    from entrega.avaliador.relatorio import gerar_html
+    reg = _registro("ana", "ana", aluno="Ana")
+    texto = gerar_html(reg, Config(saida=tmp_path), tmp_path / "r.html", titulo="Atividade 2").read_text(encoding="utf-8")
+    assert "<h1>Atividade 2</h1>" in texto and "Ana: a entrega rodou até o fim." in texto
 
 
 def test_relatorio_html_nao_vaza_caminhos_do_professor(tmp_path):
@@ -288,9 +235,8 @@ def test_relatorio_html_nao_vaza_caminhos_do_professor(tmp_path):
     # origem local guarda caminho absoluto da máquina do professor
     # (ex.: C:/Users/<usuario>/AppData/Local/Temp/...): não pode vazar no HTML
     origem = str(tmp_path / "entregas" / "ana")
-    regs = [_registro("ana", "ana", origem=origem, aluno="Ana")]
-    html = gerar_html(regs, Config(saida=tmp_path), tmp_path / "relatorio.html")
-    texto = html.read_text(encoding="utf-8")
+    reg = _registro("ana", "ana", origem=origem, aluno="Ana")
+    texto = gerar_html(reg, Config(saida=tmp_path), tmp_path / "relatorio.html").read_text(encoding="utf-8")
     assert "C:\\Users" not in texto and "C:/Users" not in texto, (
         "caminho absoluto do professor vazou no HTML (ver _detalhe/Origem em relatorio.py)"
     )
@@ -301,42 +247,29 @@ def test_relatorio_html_nao_vaza_variaveis_de_ambiente(tmp_path, monkeypatch):
     from entrega.avaliador.avaliar import Config
     from entrega.avaliador.relatorio import gerar_html
     monkeypatch.setenv("SEGREDO_PROFESSOR_QA", "senha-12345")
-    regs = [_registro("ana", "ana", aluno="Ana", stdout="ok", stderr="")]
-    html = gerar_html(regs, Config(saida=tmp_path), tmp_path / "relatorio.html")
+    reg = _registro("ana", "ana", aluno="Ana", stdout="ok", stderr="")
+    html = gerar_html(reg, Config(saida=tmp_path), tmp_path / "relatorio.html")
     assert "senha-12345" not in html.read_text(encoding="utf-8"), "env do professor vazou no HTML"
 
 
-# ------------------------------------------------- 5) 0.1.2: falha na coleta não derruba o lote
-def test_coleta_com_erro_generico_vira_status_e_lote_continua(tmp_path, monkeypatch):
+# ------------------------------------------------- 5) 0.1.2: falha genérica na coleta vira status
+def test_coleta_com_erro_generico_vira_status(tmp_path, monkeypatch):
     import ssl
 
     from entrega.avaliador import avaliar
+    from entrega.avaliador.coleta import Entrega
 
-    original = avaliar.obter
-    chamadas = []
-
-    def obter_falho(item, destino):
-        chamadas.append(item.ident)
-        if item.ident == "Bruno":
-            # SSLError genérico (ex.: gdown com pasta privada do Drive) não é EntregaInacessivel
-            raise ssl.SSLError("certificate verify failed: pasta privada do Drive")
-        return original(item, destino)
+    def obter_falho(item, destino, fora=None):
+        # SSLError genérico (ex.: gdown com pasta privada do Drive) não é EntregaInacessivel
+        raise ssl.SSLError("certificate verify failed: pasta privada do Drive")
 
     monkeypatch.setattr(avaliar, "obter", obter_falho)
-    lista = tmp_path / "lista.txt"
-    lista.write_text(
-        "".join(f"{n}; {tmp_path / ('nao-existe-' + n)}\n" for n in ("Ana", "Bruno", "Carla")),
-        encoding="utf-8",
-    )
-    regs = avaliar.avaliar_lista(
-        lista, avaliar.Config(saida=tmp_path / "saida"), progresso=lambda *a: None
-    )
-    assert chamadas == ["Ana", "Bruno", "Carla"], "o lote parou depois da falha genérica"
-    assert [r.status for r in regs] == ["entrega_inacessivel"] * 3
-    bruno = regs[1]
-    assert "SSLError" in bruno.mensagem, bruno.mensagem
-    assert "certificado" in bruno.mensagem, "mensagem deveria orientar falha de certificado"
-    assert "Traceback" in bruno.stderr
+    reg = avaliar.avaliar_item(Entrega("Bruno", "https://drive.google.com/drive/folders/x"), "bruno",
+                               avaliar.Config(saida=tmp_path / "saida"))
+    assert reg.status == "entrega_inacessivel"
+    assert "SSLError" in reg.mensagem, reg.mensagem
+    assert "certificado" in reg.mensagem, "mensagem deveria orientar falha de certificado"
+    assert "Traceback" in reg.stderr
 
 
 # ------------------------------------------------- 6) 0.1.2: teto no download da coleta
@@ -409,12 +342,12 @@ def test_baixar_ok_pequeno(tmp_path, httpserver):
 @pytest.mark.docker
 def test_avaliar_modo_docker_isolado(tmp_path, host_pronto):
     from entrega.avaliador.avaliar import Config, avaliar_item, docker_disponivel
-    from entrega.avaliador.coleta import ItemLista
+    from entrega.avaliador.coleta import Entrega
     erro = docker_disponivel()
     if erro:
         pytest.skip(f"Docker indisponível neste PC: {erro}")
     ent = _entrega(tmp_path / "ana", main="print('ok docker')\n")
-    reg = avaliar_item(ItemLista("Ana", str(ent)), "ana",
+    reg = avaliar_item(Entrega("Ana", str(ent)), "ana",
                        Config(saida=tmp_path / "saida", timeout=120, docker=True, memoria="1g"))
     assert reg.isolamento == "docker"
     assert reg.status == "ok", f"{reg.status}: {reg.stderr[-400:]}"

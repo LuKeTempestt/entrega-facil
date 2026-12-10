@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "entrega"
-version = "0.1.2"
+version = "0.2.0"
 description = "Prepara, executa e avalia entregas acadêmicas com dependências e dados declarados."
 readme = "README.md"
 license = "MIT"

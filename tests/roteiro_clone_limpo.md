@@ -1,14 +1,14 @@
 # Roteiro de clone limpo — publicação (QA)
 
 **Quando rodar:** só depois que o Maestro avisar que o push foi feito em
-<https://github.com/LuKeTempestt/entrega-facil> **e que a tag `v0.1.2` existe**
+<https://github.com/LuKeTempestt/entrega-facil> **e que a tag `v0.2.0` existe**
 (a origem padrão dos lançadores `professor/avaliar.*` é o zip dessa tag).
 Não rodar antes: o repositório público ainda não existe (verificado em 2026-12-08).
 
 **Objetivo:** provar que um professor de fora, numa pasta vazia, sem este clone
 de trabalho e **sem Git instalado**, instala o pacote pelo zip oficial da tag,
-roda o exemplo e avalia uma turma mista (link do GitHub + pasta local + zip) —
-inclusive pelos lançadores `professor/avaliar.cmd` e `professor/avaliar.sh`.
+roda o exemplo e avalia a entrega de UM aluno (o .zip, e de novo pelo link do
+GitHub), inclusive pelos lançadores `professor/avaliar.cmd` e `professor/avaliar.sh`.
 
 **Pré-requisitos:** internet. Nesta máquina o AdGuard intercepta HTTPS: use
 `UV_SYSTEM_CERTS=1` (já é o padrão dos lançadores; no Linux/macOS não precisa).
@@ -18,7 +18,7 @@ instalam pelo instalador oficial — comportamento esperado, anotar quando ocorr
 Origem oficial (mesma de `professor/avaliar.cmd:13` e `professor/avaliar.sh:14`):
 
 ```text
-https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip
+https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.2.0.zip
 ```
 
 ---
@@ -35,13 +35,13 @@ Remove-Item -Recurse -Force $pasta -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path $pasta | Out-Null
 Set-Location $pasta
 $env:UV_SYSTEM_CERTS = "1"
-uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega --version
+uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.2.0.zip entrega --version
 ```
 
-Esperado: `entrega 0.1.2`. Conferir também a ajuda:
+Esperado: `entrega 0.2.0`. Conferir também a ajuda:
 
 ```powershell
-uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega --help
+uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.2.0.zip entrega --help
 ```
 
 Esperado: subcomandos `init`, `check`, `run`, `empacotar`, `avaliar`.
@@ -49,11 +49,11 @@ Esperado: subcomandos `init`, `check`, `run`, `empacotar`, `avaliar`.
 ### 2. Baixar o repositório pela mesma tag (sem git) e rodar o exemplo
 
 ```powershell
-Invoke-WebRequest https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip -OutFile repo.zip
+Invoke-WebRequest https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.2.0.zip -OutFile repo.zip
 Expand-Archive repo.zip -DestinationPath repo
-Set-Location "$pasta/repo/entrega-facil-0.1.2"
-uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega check exemplos/ai-social-media
-uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega run exemplos/ai-social-media --timeout 300
+Set-Location "$pasta/repo/entrega-facil-0.2.0"
+uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.2.0.zip entrega check exemplos/ai-social-media
+uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.2.0.zip entrega run exemplos/ai-social-media --timeout 300
 ```
 
 Esperado no `run`: status `ok`, saídas do exemplo em
@@ -63,55 +63,52 @@ espelho `raw.githubusercontent.com` ou no `dados/amostra_estudantes.csv` local
 usada na saída). Se o Kaggle falhar E o raw falhar, é bug de publicação:
 registrar a mensagem exata.
 
-### 3. Avaliar turma mista: link do GitHub + pasta local + zip
+### 3. Avaliar a entrega de um aluno: o .zip e depois o link
 
-Ainda em `$pasta/repo/entrega-facil-0.1.2`:
+Ainda em `$pasta/repo/entrega-facil-0.2.0`:
 
 ```powershell
-# zip da entrega do exemplo, gerado pelo próprio pacote:
-uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega empacotar exemplos/ai-social-media --saida "$pasta/exemplo.zip"
+# zip da entrega do exemplo, gerado pelo próprio pacote (o que o aluno anexa no Teams):
+uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.2.0.zip entrega empacotar exemplos/ai-social-media --saida "$pasta/ana_silva.zip"
 
-$lista = @"
-github; https://github.com/LuKeTempestt/entrega-facil/tree/v0.1.2/exemplos/ai-social-media
-local; $pasta/repo/entrega-facil-0.1.2/exemplos/ai-social-media
-zip; $pasta/exemplo.zip
-"@
-Set-Content -Path "$pasta/lista.txt" -Value $lista -Encoding utf8
-
-uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.1.2.zip entrega avaliar "$pasta/lista.txt" -o "$pasta/relatorio" --timeout 300
+Set-Location $pasta
+uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.2.0.zip entrega avaliar ana_silva.zip --timeout 300 --nao-abrir
+uvx --from https://github.com/LuKeTempestt/entrega-facil/archive/refs/tags/v0.2.0.zip entrega avaliar https://github.com/LuKeTempestt/entrega-facil/tree/v0.2.0/exemplos/ai-social-media --timeout 300 --nao-abrir
 ```
 
-Esperado: `relatorio/relatorio.html` + `relatorio/relatorio.csv` gerados, uma
-linha por entrega (github, local, zip). As 3 devem dar `ok`; sem credenciais
-Kaggle, o fallback para o espelho/local resolve.
+Esperado: `relatorio_ana_silva/relatorio.html` (sem `relatorio.csv`) e, para o
+link, uma segunda pasta `relatorio_LuKeTempestt-entrega-facil-exemplos-ai-social-media/`;
+a primeira continua intacta. As duas devem dar `ok`; sem credenciais Kaggle, o
+fallback para o espelho/local resolve. Terminal: `Avaliando ana_silva.zip (venv uv)`,
+`ana_silva: ok (N,N s)` e `Relatório: <caminho>`.
 
 ### 4. Lançadores do professor com a origem padrão
 
-**Não definir `ENTREGA_ORIGEM`** — o teste é justamente o padrão (zip v0.1.2).
+**Não definir `ENTREGA_ORIGEM`** — o teste é justamente o padrão (zip v0.2.0).
 
-Windows, em `$pasta/repo/entrega-facil-0.1.2`:
+Windows, em `$pasta/repo/entrega-facil-0.2.0`:
 
 ```powershell
-professor/avaliar.cmd "$pasta/lista.txt" -o "$pasta/relatorio-cmd" --timeout 300
+professor/avaliar.cmd "$pasta/ana_silva.zip" -o "$pasta/relatorio-cmd" --timeout 300
 ```
 
 Linux/macOS (ou Git Bash/WSL no Windows):
 
 ```bash
-sh professor/avaliar.sh "$pasta/lista.txt" -o "$pasta/relatorio-sh" --timeout 300
+sh professor/avaliar.sh "$pasta/ana_silva.zip" -o "$pasta/relatorio-sh" --timeout 300
 ```
 
-Esperado nos dois: usam o zip da tag v0.1.2 sem precisar de Git; se `uv` não
+Esperado nos dois: usam o zip da tag v0.2.0 sem precisar de Git; se `uv` não
 estiver no PATH, instalam pelo instalador oficial de `astral.sh` (anotar se
 aconteceu). Se a máquina de teste não tiver bash, marcar o `.sh` como
 "não verificado" em vez de pular em silêncio.
 
-### Critérios de aceite do lote (valem para os 3 relatórios)
+### Critérios de aceite (valem para cada relatório)
 
-- [ ] `relatorio.csv` abre no Excel pt-BR: UTF-8 com BOM, separador `;`.
-- [ ] `relatorio.html` mostra as 3 entregas e **não** contém `C:\Users` nem
-  `C:/Users` (procurar no arquivo: `Select-String -Path "$pasta/relatorio/relatorio.html" -Pattern "Users"`).
-- [ ] Nenhuma das 3 entregas derruba o lote (uma falha vira status, não traceback).
+- [ ] `relatorio.html` mostra o aluno com o detalhe aberto e **não** contém `C:\Users` nem
+  `C:/Users` (procurar no arquivo: `Select-String -Path "$pasta/relatorio_ana_silva/relatorio.html" -Pattern "Users"`).
+- [ ] Uma falha da entrega vira status no relatório, não traceback.
+- [ ] `entrega avaliar nao_existe.zip` sai com código 2 e não cria pasta `relatorio_*`.
 
 ---
 
@@ -121,7 +118,7 @@ Mesmo roteiro, trocando a origem do pacote:
 
 ```powershell
 uvx --from git+https://github.com/LuKeTempestt/entrega-facil entrega --version
-uvx --from git+https://github.com/LuKeTempestt/entrega-facil entrega avaliar "$pasta/lista.txt" -o "$pasta/relatorio-git" --timeout 300
+uvx --from git+https://github.com/LuKeTempestt/entrega-facil entrega avaliar "$pasta/ana_silva.zip" -o "$pasta/relatorio-git" --timeout 300 --nao-abrir
 ```
 
 Serve para validar o branch `main` (o zip da tag valida a versão publicada).

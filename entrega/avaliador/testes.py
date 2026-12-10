@@ -21,14 +21,6 @@ class ResultadoTestes:
     log: str = ""
     estourou_tempo: bool = False
 
-    @property
-    def resumo(self) -> str:
-        if self.estourou_tempo:
-            return "timeout"
-        if not self.total:
-            return "nenhum teste coletado"
-        return f"{self.passou}/{self.total}"
-
 
 def ler_junit(xml: Path) -> ResultadoTestes:
     r = ResultadoTestes()

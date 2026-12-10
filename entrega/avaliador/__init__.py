@@ -1,6 +1,6 @@
-"""Lado do professor: `entrega avaliar` roda muitas entregas em isolamento e gera relatório."""
+"""Lado do professor: `entrega avaliar` avalia o .zip de um aluno e gera o relatório."""
 
-__all__ = ["Config", "Registro", "avaliar_lista"]
+__all__ = ["Config", "Registro", "avaliar_entrega"]
 
 
 def __getattr__(nome: str):

@@ -1,12 +1,9 @@
-"""Leitura da lista de entregas e obtenção do código de cada aluno.
-
-Aceita: arquivo .txt/.csv com links (GitHub, Google Drive, link direto para .zip)
-ou caminhos locais; pasta com .zip; pasta com subpastas (uma por aluno); um .zip.
+"""Obtenção do código de UMA entrega: o .zip do aluno, a pasta dele ou um link
+(GitHub, Google Drive ou .zip na web). O professor repete o comando para o próximo aluno.
 """
 
 from __future__ import annotations
 
-import csv
 import re
 import shutil
 import stat
@@ -22,7 +19,7 @@ from ._processo import ambiente_base, executar, remover
 
 LIMITE_DOWNLOAD_BYTES = 2 * 1024**3  # 2 GiB recebidos por download da coleta
 INATIVIDADE_DOWNLOAD_S = 60  # sem receber bytes por esse tempo: desiste
-PRAZO_DOWNLOAD_S = 3600  # prazo total alto (o .zip da turma numa rede lenta demora)
+PRAZO_DOWNLOAD_S = 3600  # prazo total alto (um .zip grande numa rede lenta demora)
 _BLOCO_DOWNLOAD = 1024 * 1024
 IGNORAR_COPIA = shutil.ignore_patterns(".venv*", "__pycache__", ".git", "node_modules", ".ipynb_checkpoints")
 
@@ -32,12 +29,10 @@ class EntregaInacessivel(Exception):
 
 
 @dataclass
-class ItemLista:
-    ident: str  # nome do aluno ou rótulo derivado do link/arquivo
+class Entrega:
+    ident: str  # nome do .zip/pasta (sem extensão) ou rótulo derivado do link
     origem: str  # link ou caminho
 
-
-# --------------------------------------------------------------------------- lista
 
 def _rotulo(origem: str) -> str:
     o = origem.rstrip("/")
@@ -57,67 +52,25 @@ def _rotulo(origem: str) -> str:
     return Path(o.split("?")[0]).stem or o
 
 
-def _linhas_txt(arq: Path) -> list[ItemLista]:
-    itens = []
-    for linha in arq.read_text(encoding="utf-8-sig").splitlines():
-        linha = linha.strip()
-        if not linha or linha.startswith("#"):
-            continue
-        partes = [p.strip() for p in re.split(r"\t|;|,(?=\s*(?:https?://|[A-Za-z]:\\|/|\.))", linha, maxsplit=1)]
-        if len(partes) == 2 and partes[1]:
-            itens.append(ItemLista(partes[0], partes[1]))
-        else:
-            itens.append(ItemLista(_rotulo(linha), linha))
-    return itens
+def entrega_unica(entrega: str) -> Entrega:
+    """UM .zip, UMA pasta de aluno (sempre 1 entrega) ou UM link.
 
-
-def _linhas_csv(arq: Path) -> list[ItemLista]:
-    texto = arq.read_text(encoding="utf-8-sig")
-    try:
-        dialeto = csv.Sniffer().sniff(texto[:4096], delimiters=",;\t")
-    except csv.Error:
-        dialeto = csv.excel
-    linhas = list(csv.reader(texto.splitlines(), dialeto))
-    if not linhas:
-        return []
-    cab = [c.strip().lower() for c in linhas[0]]
-    col_link = next((i for i, c in enumerate(cab) if c in {"link", "url", "entrega", "repositorio", "repositório", "caminho"}), None)
-    col_nome = next((i for i, c in enumerate(cab) if c in {"aluno", "nome", "estudante", "matricula", "matrícula"}), None)
-    corpo = linhas[1:] if col_link is not None else linhas
-    itens = []
-    for lin in corpo:
-        if not any(c.strip() for c in lin):
-            continue
-        if col_link is not None:
-            link = lin[col_link].strip() if col_link < len(lin) else ""
-        else:
-            link = next((c.strip() for c in lin if re.match(r"https?://", c.strip())), lin[-1].strip())
-        if not link:
-            continue
-        nome = lin[col_nome].strip() if col_nome is not None and col_nome < len(lin) else _rotulo(link)
-        itens.append(ItemLista(nome or _rotulo(link), link))
-    return itens
-
-
-def ler_lista(lista: Path | str) -> list[ItemLista]:
-    p = Path(lista)
+    Erro de uso (caminho inexistente, arquivo que não é .zip) levanta
+    FileNotFoundError/ValueError antes de criar qualquer relatório.
+    """
+    url = entrega.strip()
+    if re.match(r"https?://", url, re.IGNORECASE):
+        return Entrega(_rotulo(url), url)
+    # Caminho local exatamente como recebido: " trabalho.zip" e "trabalho.zip" são alunos diferentes.
+    o = entrega
+    p = Path(o).expanduser()
+    if not p.exists():
+        raise FileNotFoundError(f"Arquivo ou pasta não encontrado: {o}")
     if p.is_dir():
-        if (p / "entrega.yaml").exists():
-            return [ItemLista(p.name, str(p))]
-        itens = [ItemLista(z.stem, str(z)) for z in sorted(p.glob("*.zip"))]
-        itens += [
-            ItemLista(d.name, str(d))
-            for d in sorted(p.iterdir())
-            if d.is_dir() and not d.name.startswith((".", "_"))
-        ]
-        return itens
+        return Entrega(p.resolve().name, str(p))
     if p.suffix.lower() == ".zip":
-        return [ItemLista(p.stem, str(p))]
-    if p.suffix.lower() == ".csv":
-        return _linhas_csv(p)
-    if p.exists():
-        return _linhas_txt(p)
-    raise FileNotFoundError(f"Lista de entregas não encontrada: {p}")
+        return Entrega(p.stem, str(p))
+    raise ValueError(f"{p.name} não é um .zip. Informe o .zip do aluno, a pasta dele ou um link.")
 
 
 # --------------------------------------------------------------------------- obtenção
@@ -257,12 +210,30 @@ def _achar_raiz(pasta: Path) -> Path:
             return atual
 
 
-def obter(item: ItemLista, destino: Path) -> Path:
-    """Coloca o código da entrega em `destino` (cópia descartável) e devolve a raiz."""
+def _ignorar_saida(origem: Path, fora: Path):
+    """`entrega avaliar . --saida dados/relatorio`: só a subárvore exata da saída fica fora da cópia."""
+    fora = fora.resolve()
+    if not fora.is_relative_to(origem.resolve()) or fora == origem.resolve():
+        return IGNORAR_COPIA
+
+    def ignorar(pasta, nomes):
+        ignorados = set(IGNORAR_COPIA(pasta, nomes))
+        if Path(pasta).resolve() == fora.parent:
+            ignorados.add(fora.name)
+        return ignorados
+
+    return ignorar
+
+
+def obter(item: Entrega, destino: Path, fora: Path | None = None) -> Path:
+    """Coloca o código da entrega em `destino` (cópia descartável) e devolve a raiz.
+
+    `fora`: pasta do relatório, que pode estar dentro da pasta do aluno e não entra na cópia.
+    """
     if destino.exists():
         remover(destino)
     destino.mkdir(parents=True)
-    o = item.origem.strip()
+    o = item.origem.strip() if re.match(r"\s*https?://", item.origem, re.IGNORECASE) else item.origem
     if re.match(r"https?://(www\.)?github\.com/", o):
         _git_clone(o, destino)
     elif "drive.google.com" in o:
@@ -274,7 +245,7 @@ def obter(item: ItemLista, destino: Path) -> Path:
         if not p.exists():
             raise EntregaInacessivel(f"Caminho não existe: {p}")
         if p.is_dir():
-            shutil.copytree(p, destino, dirs_exist_ok=True, ignore=IGNORAR_COPIA)
+            shutil.copytree(p, destino, dirs_exist_ok=True, ignore=_ignorar_saida(p, fora or destino))
         else:
             extrair_zip(p, destino)
     return _achar_raiz(destino)

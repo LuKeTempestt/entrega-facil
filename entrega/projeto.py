@@ -8,8 +8,8 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 from urllib.parse import urlsplit
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from entrega.arquivos import extrair_zip
-from entrega.erros import ErroFonte
+from entrega.arquivos import candidatos, extrair_zip, selecionar_nome
+from entrega.erros import ErroFonte, ErroManifesto
 from entrega.manifesto import NOME_MANIFESTO, caminho_interno, ler
 from entrega.remotas import baixar_http, github_repositorio
 
@@ -51,27 +51,60 @@ def arquivos_projeto(raiz: Path) -> Iterator[Path]:
                 yield arquivo
 
 
+def _conferir_bases(raiz: Path, projeto, nomes_no_zip: list[str]) -> None:
+    """Toda fonte `caminho:` precisa de ao menos 1 arquivo que entre no .zip.
+
+    Sem isso a base some em silêncio (pasta de saída, pasta oculta, arquivo
+    ignorado) e o professor recebe "base inacessível".
+    """
+    for base in projeto.dados:
+        for fonte in base.fontes:
+            if fonte.caminho is None:
+                continue
+            alvo = caminho_interno(raiz, fonte.caminho).relative_to(raiz).as_posix()
+            if alvo in nomes_no_zip:
+                continue
+            prefixo = "" if alvo == "." else alvo + "/"
+            dentro = [nome[len(prefixo):] for nome in nomes_no_zip if nome.startswith(prefixo)]
+            if not candidatos(dentro, base.arquivo):
+                if not (raiz / alvo).exists():
+                    raise ErroManifesto(
+                        f"A base {base.nome!r} ({fonte.caminho}) não existe na pasta da entrega. "
+                        "Coloque o arquivo em dados/ ou corrija o caminho no entrega.yaml."
+                    )
+                raise ErroManifesto(
+                    f"A base {base.nome!r} ({fonte.caminho}) não entraria no .zip (pasta de saída, "
+                    "pasta oculta ou arquivo ignorado). Mova o arquivo para dados/ e ajuste o caminho no entrega.yaml."
+                )
+            try:
+                selecionar_nome(dentro, base.arquivo)  # o mesmo seletor do avaliador: 2 candidatos é erro lá
+            except ErroFonte as erro:
+                raise ErroManifesto(f"A base {base.nome!r} ({fonte.caminho}): {erro}") from erro
+
+
 def empacotar(raiz: Path, destino: Path) -> Path:
     """Gera um ZIP limpo, sem substituir um arquivo parcial em caso de erro."""
     raiz = raiz.resolve()
     destino = destino.resolve()
     projeto = ler(raiz)
     saidas = [caminho_interno(raiz, saida) for saida in projeto.saidas]
+    # O notebook executado é saída do `entrega run`, não do aluno.
+    # Fica fora só aqui: executor._artefatos usa arquivos_projeto para achá-lo.
+    incluidos = [
+        arquivo
+        for arquivo in arquivos_projeto(raiz)
+        if arquivo != destino
+        and not arquivo.name.lower().endswith(".executado.ipynb")
+        and not any(arquivo.is_relative_to(saida) for saida in saidas)
+    ]
+    _conferir_bases(raiz, projeto, [a.relative_to(raiz).as_posix() for a in incluidos])
     with NamedTemporaryFile(
         prefix=".entrega-", suffix=".zip", dir=destino.parent, delete=False
     ) as stream:
         temporario = Path(stream.name)
     try:
         with ZipFile(temporario, "w", compression=ZIP_DEFLATED) as zipado:
-            for arquivo in arquivos_projeto(raiz):
-                # O notebook executado é saída do `entrega run`, não do aluno.
-                # Fica fora só aqui: executor._artefatos usa arquivos_projeto para achá-lo.
-                if (
-                    arquivo in (destino, temporario)
-                    or arquivo.name.lower().endswith(".executado.ipynb")
-                    or any(arquivo.is_relative_to(saida) for saida in saidas)
-                ):
-                    continue
+            for arquivo in incluidos:
                 zipado.write(arquivo, arquivo.relative_to(raiz))
         temporario.replace(destino)
     finally:

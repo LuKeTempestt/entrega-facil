@@ -121,7 +121,7 @@ def test_relatorio_html_nao_vaza_env_do_professor(monkeypatch, tmp_path):
     cfg = aval.Config(saida=tmp_path)
     reg = aval.Registro(ident="1", origem="local", slug="teste", status="ok",
                         mensagem="tudo certo", stdout="ok", stderr="")
-    html = rel.gerar_html([reg], cfg, tmp_path / "relatorio.html")
+    html = rel.gerar_html(reg, cfg, tmp_path / "relatorio.html")
     texto = html.read_text(encoding="utf-8")
     assert "valor-secreto-987654" not in texto, "segredo do ambiente vazou no relatório HTML"
 

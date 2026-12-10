@@ -35,6 +35,12 @@ def pytest_configure(config):
     )
 
 
+@pytest.fixture(autouse=True)
+def _sem_navegador(monkeypatch):
+    """`entrega avaliar` abre o relatório no navegador ao final; nos testes, nunca."""
+    monkeypatch.setenv("ENTREGA_NAO_ABRIR", "1")
+
+
 @pytest.fixture
 def home_isolado(tmp_path, monkeypatch):
     """Isola HOME/USERPROFILE/XDG_CACHE_HOME/ENTREGA_CACHE para medir o cache

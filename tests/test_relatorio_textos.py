@@ -10,18 +10,18 @@ from entrega.avaliador import relatorio
 
 
 @pytest.mark.parametrize(
-    ("rodaram", "total", "esperado"),
+    ("status", "aluno", "esperado"),
     [
-        (1, 1, "A entrega rodou até o fim."),
-        (0, 1, "A entrega não rodou até o fim."),
-        (3, 3, "Todas as 3 entregas rodaram."),
-        (0, 3, "Nenhuma das 3 entregas rodou até o fim."),
-        (1, 3, "1 de 3 entregas rodou até o fim."),
-        (2, 3, "2 de 3 entregas rodaram até o fim."),
+        ("ok", "Ana Silva", "Ana Silva: a entrega rodou até o fim."),
+        ("timeout", "", "ana_silva: a entrega não rodou até o fim (timeout)."),
+        ("erro_dependencia", "Ana Silva", "Ana Silva: a entrega não rodou até o fim (erro de dependência)."),
     ],
 )
-def test_frase_do_topo_concorda_em_numero(rodaram: int, total: int, esperado: str) -> None:
-    assert relatorio._frase_rodaram(rodaram, total) == esperado
+def test_frase_do_topo_fala_de_um_aluno(status: str, aluno: str, esperado: str) -> None:
+    from entrega.avaliador.avaliar import Registro
+
+    reg = Registro(ident="ana_silva", origem="ana_silva.zip", slug="ana_silva", status=status, aluno=aluno)
+    assert relatorio._frase(reg) == esperado
 
 
 @pytest.mark.parametrize(

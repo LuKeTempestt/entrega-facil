@@ -1,6 +1,6 @@
 """Tira do relatório os caminhos da máquina do professor.
 
-O relatório pode ser compartilhado com a turma: não pode mostrar o nome de
+O professor pode devolver a página ao aluno: ela não pode mostrar o nome de
 usuário, a pasta temporária nem onde o professor guarda as entregas. URLs
 (GitHub, Drive) ficam como estão.
 """
@@ -39,18 +39,14 @@ def _variantes(caminho: Path | str) -> set[str]:
     return {v for v in (bruto, barra, barra.replace("/", "\\"), barra.replace("/", "\\\\")) if len(v) > 3}
 
 
-def _regras(registros: list[Registro], cfg: Config | None, saida: Path | None) -> list[tuple[re.Pattern, str]]:
+def _regras(r: Registro, cfg: Config) -> list[tuple[re.Pattern, str]]:
     pares: list[tuple[str, str]] = []
-    base = cfg.saida if cfg else saida
-    for r in registros:
-        if base:
-            pares += [(v, "<entrega>") for v in _variantes(Path(base) / "_trabalho" / r.slug / "codigo")]
-            pares += [(v, "<trabalho>") for v in _variantes(Path(base) / "_trabalho" / r.slug)]
-        if r.origem and not _URL.match(r.origem.strip()):
-            pares += [(v, origem_publica(r.origem)) for v in _variantes(r.origem)]
-    if base:
-        pares += [(v, "<relatório>") for v in _variantes(base)]
-    if cfg and cfg.testes:
+    pares += [(v, "<entrega>") for v in _variantes(cfg.saida / "_trabalho" / r.slug / "codigo")]
+    pares += [(v, "<trabalho>") for v in _variantes(cfg.saida / "_trabalho" / r.slug)]
+    if r.origem and not _URL.match(r.origem.strip()):
+        pares += [(v, origem_publica(r.origem)) for v in _variantes(r.origem)]
+    pares += [(v, "<relatório>") for v in _variantes(cfg.saida)]
+    if cfg.testes:
         pares += [(v, "<testes>") for v in _variantes(cfg.testes)]
     pares += [(v, "<temp>") for v in _variantes(tempfile.gettempdir())]
     pares += [(v, "~") for v in _variantes(Path.home())]
@@ -75,29 +71,25 @@ def _limpar(texto: str, regras) -> str:
     return _HOME_POSIX.sub("~", texto)
 
 
-def anonimizar(registros: list[Registro], cfg: Config | None = None, saida: Path | None = None) -> list[Registro]:
-    """Cópias dos registros prontas para HTML/CSV (os originais não mudam)."""
-    regras = _regras(registros, cfg, saida)
-    limpos = []
-    for r in registros:
-        testes = None
-        if r.testes is not None:
-            testes = copy.deepcopy(r.testes)
-            testes.log = _limpar(testes.log, regras)
-            testes.falhas = [
-                {"teste": _limpar(f.get("teste", ""), regras), "mensagem": _limpar(f.get("mensagem", ""), regras)}
-                for f in testes.falhas
-            ]
-        limpos.append(
-            replace(
-                r,
-                origem=origem_publica(r.origem),
-                ident=_limpar(r.ident, regras),
-                mensagem=_limpar(r.mensagem, regras),
-                stdout=_limpar(r.stdout, regras),
-                stderr=_limpar(r.stderr, regras),
-                saidas=[_limpar(s, regras) for s in r.saidas],
-                testes=testes,
-            )
-        )
-    return limpos
+def anonimizar(r: Registro, cfg: Config) -> Registro:
+    """Cópia do registro pronta para o HTML (o original não muda)."""
+    regras = _regras(r, cfg)
+    testes = None
+    if r.testes is not None:
+        testes = copy.deepcopy(r.testes)
+        testes.log = _limpar(testes.log, regras)
+        testes.falhas = [
+            {"teste": _limpar(f.get("teste", ""), regras), "mensagem": _limpar(f.get("mensagem", ""), regras)}
+            for f in testes.falhas
+        ]
+    return replace(
+        r,
+        origem=origem_publica(r.origem),
+        ident=_limpar(r.ident, regras),
+        mensagem=_limpar(r.mensagem, regras),
+        stdout=_limpar(r.stdout, regras),
+        stderr=_limpar(r.stderr, regras),
+        saidas=[_limpar(s, regras) for s in r.saidas],
+        testes=testes,
+        codigo=[(nome, _limpar(texto, regras)) for nome, texto in r.codigo],
+    )

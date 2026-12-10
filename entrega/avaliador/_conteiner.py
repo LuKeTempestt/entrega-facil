@@ -100,7 +100,7 @@ def fase_baixar() -> int:
         executar([*comando_uv(), "python", "install", projeto.python], env=env_uv, timeout=900)
     requisitos = CODIGO / projeto.dependencias
     pypi = _requisitos_pypi(requisitos) if requisitos.is_file() else []
-    # Marcador por conjunto de requisitos + Python: turmas costumam repetir o mesmo
+    # Marcador por conjunto de requisitos + Python: alunos da mesma atividade repetem o mesmo
     # requirements, e aí nem o pip roda (só a fase baixar, confiável, grava aqui).
     chave = hashlib.sha256("\n".join([projeto.python.strip(), *sorted(pypi)]).encode()).hexdigest()[:24]
     marcador = WHEELHOUSE / ".feitos" / chave

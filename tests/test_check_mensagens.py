@@ -95,7 +95,9 @@ def test_namespace_google_sugere_a_distribuicao_certa(tmp_path):
 
 def _args(docker: bool, saida: Path) -> argparse.Namespace:
     p = cli_avaliador.configurar(argparse.ArgumentParser())
-    argv = ["lista.txt", "--saida", str(saida)] + (["--docker"] if docker else [])
+    aluno = saida.parent / "ana_silva.zip"
+    aluno.write_bytes(b"")  # só precisa existir: o teste para antes de abrir
+    argv = [str(aluno), "--saida", str(saida)] + (["--docker"] if docker else [])
     return p.parse_args(argv)
 
 
@@ -106,7 +108,7 @@ def test_avaliar_sem_docker_avisa_no_terminal(tmp_path, monkeypatch, capsys, doc
     def para(*_a, **_k):
         raise ValueError("parei aqui")
 
-    monkeypatch.setattr(avaliar, "avaliar_lista", para)
+    monkeypatch.setattr(avaliar, "avaliar_entrega", para)
     assert cli_avaliador.executar_cli(_args(docker, tmp_path / "rel")) == 2
     erro = capsys.readouterr().err
     linhas = erro.splitlines()
@@ -114,8 +116,8 @@ def test_avaliar_sem_docker_avisa_no_terminal(tmp_path, monkeypatch, capsys, doc
         assert "--docker" not in erro
     else:
         assert linhas[0] == (
-            "Aviso: sem --docker, o código dos alunos roda com as permissões da sua conta; "
-            "para entregas de origem desconhecida, use --docker."
+            "Aviso: sem --docker, o código do aluno roda com as permissões da sua conta; "
+            "para entrega de origem desconhecida, use --docker."
         )
 
 
